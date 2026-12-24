@@ -4478,4 +4478,3 @@ void chq() {
     }
 
 } // پایان کلاس MainActivity
-} // پایان کلاس MainActivity
