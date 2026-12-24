@@ -2,6 +2,7 @@ package com.nora.accounting;
 
 import android.Manifest;
 import android.app.Activity;
+import androidx.fragment.app.FragmentActivity;
 import android.app.AlarmManager;
 import android.app.Dialog;
 import android.app.Notification;
@@ -69,7 +70,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends FragmentActivity {
 
     int NAVY = 0xFF132340, NAVY2 = 0xFF1E3A5F, TEAL = 0xFFC69C3A, TEAL2 = 0xFFE5C76B, SAVE = 0xFFB8860B;
     int BLUE = 0xFF2563EB, GREEN = 0xFF16A34A, RED = 0xFFDC2626;
@@ -4438,5 +4439,43 @@ void chq() {
     String nowTime() {
         return new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
     }
+    String nowTime() {
+        return new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
+    }
 
+    int dueSalaryCount() {
+        int c = 0;
+        String t = today();
+        for (String[] r : rows("SELECT due_date FROM staff WHERE due_date<>''")) {
+            if (r[0].length() > 0 && dayNum(r[0]) <= dayNum(t)) c++;
+        }
+        return c;
+    }
+
+    int dueReminderCount() {
+        int c = 0;
+        String t = today();
+        for (String[] r : rows("SELECT date FROM reminder")) {
+            if (r[0].length() > 0 && dayNum(r[0]) <= dayNum(t)) c++;
+        }
+        return c;
+    }
+
+    int dueChequeCount() {
+        int c = 0;
+        String t = today();
+        for (String[] r : rows("SELECT due_date FROM cheques WHERE status=0")) {
+            if (r[0].length() > 0) {
+                int days = dayNum(r[0]) - dayNum(t);
+                if (days >= 0 && days <= 5) c++;
+            }
+        }
+        return c;
+    }
+
+    int dueBadgeCount() {
+        return dueSalaryCount() + dueReminderCount() + dueChequeCount();
+    }
+
+} // پایان کلاس MainActivity
 } // پایان کلاس MainActivity
