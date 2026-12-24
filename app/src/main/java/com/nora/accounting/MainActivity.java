@@ -4439,9 +4439,6 @@ void chq() {
     String nowTime() {
         return new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
     }
-    String nowTime() {
-        return new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
-    }
 
     int dueSalaryCount() {
         int c = 0;
