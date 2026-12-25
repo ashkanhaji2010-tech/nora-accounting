@@ -3100,7 +3100,8 @@ void newPay(final String type) {
     final TextView chequeRasTv = ctr(tv("", 12, TEAL, true));
     final LinearLayout chequeListBox = col();
 
-    final Runnable refreshChequeBlock = new Runnable() {
+    final Runnable[] refreshChequeBlockRef = new Runnable[1];
+    refreshChequeBlockRef[0] = new Runnable() {
         public void run() {
             chequeListBox.removeAllViews();
             if (tempCheques.size() == 0) {
@@ -3117,7 +3118,7 @@ void newPay(final String type) {
                     IconView del = new IconView(MainActivity.this, "pencil", BLUE);
                     click(del, new Runnable() {
                         public void run() {
-                            editChequeDialog(idx, refreshChequeBlock);
+                            editChequeDialog(idx, refreshChequeBlockRef[0]);
                         }
                     });
                     LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(20), dp(20));
@@ -3164,7 +3165,7 @@ void newPay(final String type) {
                 chequeBlock.setVisibility(View.VISIBLE);
                 amountBlock.setVisibility(View.GONE);
                 bankBlock.setVisibility(View.GONE);
-                refreshChequeBlock.run();
+                refreshChequeBlockRef[0].run();
             } else {
                 chequeBlock.setVisibility(View.GONE);
                 amountBlock.setVisibility(View.VISIBLE);
@@ -3227,7 +3228,7 @@ void newPay(final String type) {
         }
     }), mp(14));
 }
-
+            
 void editChequeDialog(final int index, final Runnable onDone) {
     if (index < 0 || index >= tempCheques.size()) return;
     final String[] ch = tempCheques.get(index);
