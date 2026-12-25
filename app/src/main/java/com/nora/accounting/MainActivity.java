@@ -625,22 +625,16 @@ void animateIn(View v) {
     getWindow().setNavigationBarColor(NAVY);
     getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-    boolean skipLock = pf.getBoolean("skip_lock", false);
-    if (skipLock) { pf.edit().putBoolean("skip_lock", false).apply(); isAuthenticated = true; }
-
     boolean hasCompany = pf.getString("company", "").length() > 0;
-    if (!hasCompany) {
-        showRegisterScreen();
-    } else if (!isAuthenticated && pf.getString("pin", "").length() > 0) {
-        showLockScreen();
-    } else {
-        initMain();
-        if (!pf.getBoolean("onboarding_done", false)) {
-            new Handler().postDelayed(new Runnable() {
-                public void run() { showOnboarding(); }
-            }, 400);
-        }
-    }
+if (!hasCompany) {
+    pf.edit().putString("company", "فروشگاه من").putBoolean("tour_done", true).apply();
+    isAuthenticated = true;
+    initMain();
+} else if (!isAuthenticated && pf.getString("pin", "").length() > 0) {
+    showLockScreen();
+} else {
+    initMain();
+  }
 }
 
 @Override protected void onPause() {
