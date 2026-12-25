@@ -980,7 +980,7 @@ void showOnboarding() {
         public void run() {
             if (onbIndex < 3) {
                 onbIndex++;
-                updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
+                updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtn, true);
             } else {
                 pf.edit().putBoolean("onboarding_done", true).apply();
                 show("home");
