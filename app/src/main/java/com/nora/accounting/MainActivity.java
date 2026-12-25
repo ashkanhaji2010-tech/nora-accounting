@@ -188,7 +188,7 @@ public class MainActivity extends FragmentActivity {
         else { c.drawCircle(12,12,8,p); }
         c.restore();
     }
-    }class BankLogoView extends View {
+}class BankLogoView extends View {
     String bankName; int haloColor;
     Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     BankLogoView(Context c, String name, int halo) { super(c); bankName = name == null ? "" : name; haloColor = halo; }
@@ -1013,74 +1013,6 @@ void showOnboarding() {
 
     setContentView(root);
     updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], false);
-}
-    sub.setGravity(Gravity.CENTER);
-    contentBox.addView(sub, mp(12));
-
-    root.addView(contentBox, new LinearLayout.LayoutParams(MATCH, 0, 1f));
-
-    final LinearLayout dots = row();
-    dots.setGravity(Gravity.CENTER);
-    dots.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-    dots.setPadding(0, 0, 0, dp(30));
-    for (int i = 0; i < 4; i++) {
-        TextView d = new TextView(this);
-        GradientDrawable dg = new GradientDrawable();
-        dg.setShape(GradientDrawable.OVAL);
-        dg.setColor(i == 0 ? TEAL : 0xFF475569);
-        d.setBackground(dg);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(9), dp(9));
-        dlp.setMargins(dp(5), 0, dp(5), 0);
-        dots.addView(d, dlp);
-    }
-    root.addView(dots);
-        public void run() {
-            if (onbIndex < 3) {
-                onbIndex++;
-                updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtn, true);
-            } else {
-                pf.edit().putBoolean("onboarding_done", true).apply();
-                show("home");
-            }
-        }
-    });
-    root.addView(nextBtn, new LinearLayout.LayoutParams(MATCH, WRAP, 0f));
-
-    final Button[] nextBtnRef = new Button[1];
-nextBtnRef[0] = btn("بعدی", TEAL, new Runnable() {
-    public void run() {
-        if (onbIndex < 3) {
-            onbIndex++;
-            updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
-        } else {
-            pf.edit().putBoolean("onboarding_done", true).apply();
-            show("home");
-        }
-    }
-});
-root.addView(nextBtn, new LinearLayout.LayoutParams(MATCH, WRAP, 0f));
-
-final float[] dx = {0};
-root.setOnTouchListener(new View.OnTouchListener() {
-    public boolean onTouch(View v, MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_DOWN) { dx[0] = e.getX(); return true; }
-        if (e.getAction() == MotionEvent.ACTION_UP) {
-            float d = e.getX() - dx[0];
-            if (d < -80 && onbIndex < 3) {
-                onbIndex++;
-                updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
-            } else if (d > 80 && onbIndex > 0) {
-                onbIndex--;
-                updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
-            }
-            return true;
-        }
-        return true;
-    }
-});
-
-setContentView(root);
-updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], false);
 }
 
 void updateOnboardingSlide(final LinearLayout contentBox, final FrameLayout iconHolder, final IconView icon,
@@ -3168,50 +3100,50 @@ void newPay(final String type) {
     final TextView chequeRasTv = ctr(tv("", 12, TEAL, true));
     final LinearLayout chequeListBox = col();
 
-    final Runnable[] refreshChequeBlockRef = new Runnable[1];
-refreshChequeBlockRef[0] = new Runnable() {
-    public void run() {
-        chequeListBox.removeAllViews();
-        if (tempCheques.size() == 0) {
-            chequeListBox.addView(ctr(tv("هنوز چکی اضافه نشده است", 12, MUTED, false)), mp(4));
-        } else {
-            for (int i = 0; i < tempCheques.size(); i++) {
-                final int idx = i;
-                String[] ch = tempCheques.get(i);
-                LinearLayout rowC = row();
-                rowC.setPadding(dp(6), dp(6), dp(6), dp(6));
-                rowC.setBackground(rd(FIELD_BG, 8, LINE));
-                rowC.addView(tv("چک " + fa(ch[0]) + " - " + ch[1] + " - " + money(parseD(ch[5])), 11, TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
-                rowC.addView(tv("سررسید: " + fa(ch[6]), 10, MUTED, false));
-                IconView del = new IconView(MainActivity.this, "pencil", BLUE);
-                click(del, new Runnable() {
-                    public void run() {
-                        editChequeDialog(idx, refreshChequeBlockRef[0]);
-                    }
-                });
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(20), dp(20));
-                dlp.setMargins(dp(6), 0, 0, 0);
-                rowC.addView(del, dlp);
-                chequeListBox.addView(rowC, mp(4));
+    final Runnable refreshChequeBlock = new Runnable() {
+        public void run() {
+            chequeListBox.removeAllViews();
+            if (tempCheques.size() == 0) {
+                chequeListBox.addView(ctr(tv("هنوز چکی اضافه نشده است", 12, MUTED, false)), mp(4));
+            } else {
+                for (int i = 0; i < tempCheques.size(); i++) {
+                    final int idx = i;
+                    String[] ch = tempCheques.get(i);
+                    LinearLayout rowC = row();
+                    rowC.setPadding(dp(6), dp(6), dp(6), dp(6));
+                    rowC.setBackground(rd(FIELD_BG, 8, LINE));
+                    rowC.addView(tv("چک " + fa(ch[0]) + " - " + ch[1] + " - " + money(parseD(ch[5])), 11, TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+                    rowC.addView(tv("سررسید: " + fa(ch[6]), 10, MUTED, false));
+                    IconView del = new IconView(this, "pencil", BLUE);
+                    click(del, new Runnable() {
+                        public void run() {
+                            editChequeDialog(idx, refreshChequeBlock);
+                        }
+                    });
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(20), dp(20));
+                    dlp.setMargins(dp(6), 0, 0, 0);
+                    rowC.addView(del, dlp);
+                    chequeListBox.addView(rowC, mp(4));
+                }
+            }
+            double sum = 0;
+            double weightedDays = 0;
+            int base = dayNum(today());
+            for (String[] ch : tempCheques) {
+                double a = parseD(ch[5]);
+                sum += a;
+                weightedDays += a * Math.max(0, dayNum(ch[6]) - base);
+            }
+            chequeTotalTv.setText("جمع کل چک‌ها: " + money(sum) + " ریال (" + fa(String.valueOf(tempCheques.size())) + " فقره)");
+            if (sum > 0) {
+                int avg = (int) Math.round(weightedDays / sum);
+                chequeRasTv.setText("راس‌گیری: " + fa(dayStr(base + avg)));
+            } else {
+                chequeRasTv.setText("راس‌گیری: -");
             }
         }
-        double sum = 0;
-        double weightedDays = 0;
-        int base = dayNum(today());
-        for (String[] ch : tempCheques) {
-            double a = parseD(ch[5]);
-            sum += a;
-            weightedDays += a * Math.max(0, dayNum(ch[6]) - base);
-        }
-        chequeTotalTv.setText("جمع کل چک‌ها: " + money(sum) + " ریال (" + fa(String.valueOf(tempCheques.size())) + " فقره)");
-        if (sum > 0) {
-            int avg = (int) Math.round(weightedDays / sum);
-            chequeRasTv.setText("راس‌گیری: " + fa(dayStr(base + avg)));
-        } else {
-            chequeRasTv.setText("راس‌گیری: -");
-        }
-    }
-};
+    };
+
     chequeSummaryRow.addView(chequeTotalTv, new LinearLayout.LayoutParams(0, WRAP, 1f));
     chequeSummaryRow.addView(chequeRasTv, new LinearLayout.LayoutParams(0, WRAP, 1f));
     chequeBlock.addView(chequeSummaryRow, mp(6));
@@ -3227,12 +3159,12 @@ refreshChequeBlockRef[0] = new Runnable() {
     b.addView(chequeBlock, mp(0));
 
     method.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-    public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-        if (pos == 2) {
-            chequeBlock.setVisibility(View.VISIBLE);
-            amountBlock.setVisibility(View.GONE);
-            bankBlock.setVisibility(View.GONE);
-            refreshChequeBlockRef[0].run();
+        public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+            if (pos == 2) {
+                chequeBlock.setVisibility(View.VISIBLE);
+                amountBlock.setVisibility(View.GONE);
+                bankBlock.setVisibility(View.GONE);
+                refreshChequeBlock.run();
             } else {
                 chequeBlock.setVisibility(View.GONE);
                 amountBlock.setVisibility(View.VISIBLE);
