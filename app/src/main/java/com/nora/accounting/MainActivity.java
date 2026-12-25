@@ -797,7 +797,7 @@ void showQuickAddMenu() {
                     .apply();
             isAuthenticated = true;
             toast("به حسابداری نورا خوش آمدید");
-            initMain();
+            // initMain();
 // new Handler().postDelayed(new Runnable() {
 //     public void run() { showOnboarding(); }
 // }, 400);
