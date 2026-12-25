@@ -1003,7 +1003,6 @@ nextBtnRef[0] = btn("بعدی", TEAL, new Runnable() {
         }
     }
 });
-Button nextBtn = nextBtnRef[0];
 root.addView(nextBtn, new LinearLayout.LayoutParams(MATCH, WRAP, 0f));
 
 final float[] dx = {0};
