@@ -3114,7 +3114,7 @@ void newPay(final String type) {
                     rowC.setBackground(rd(FIELD_BG, 8, LINE));
                     rowC.addView(tv("چک " + fa(ch[0]) + " - " + ch[1] + " - " + money(parseD(ch[5])), 11, TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
                     rowC.addView(tv("سررسید: " + fa(ch[6]), 10, MUTED, false));
-                    IconView del = new IconView(this, "pencil", BLUE);
+                    IconView del = new IconView(MainActivity.this, "pencil", BLUE);
                     click(del, new Runnable() {
                         public void run() {
                             editChequeDialog(idx, refreshChequeBlock);
