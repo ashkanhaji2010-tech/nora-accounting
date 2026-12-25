@@ -977,8 +977,6 @@ void showOnboarding() {
         dots.addView(d, dlp);
     }
     root.addView(dots);
-
-    final Button nextBtn = btn("بعدی", TEAL, new Runnable() {
         public void run() {
             if (onbIndex < 3) {
                 onbIndex++;
