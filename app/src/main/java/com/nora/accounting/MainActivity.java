@@ -629,11 +629,11 @@ void animateIn(View v) {
 if (!hasCompany) {
     pf.edit().putString("company", "فروشگاه من").putBoolean("tour_done", true).apply();
     isAuthenticated = true;
-    try { initMain(); } catch (Exception e) { toast("خطا: " + e.getMessage()); }
+    try { initMain(); } catch (Exception e) { toast("خطا: " + e.toString()); }
 } else if (!isAuthenticated && pf.getString("pin", "").length() > 0) {
     showLockScreen();
 } else {
-    try { initMain(); } catch (Exception e) { toast("خطا: " + e.getMessage()); }
+    try { initMain(); } catch (Exception e) { toast("خطا: " + e.toString()); }
   }
 }
 
