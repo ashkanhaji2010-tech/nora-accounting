@@ -665,8 +665,7 @@ void initMain() {
 
     final String[] ic = {"home", "box", "chart", "switch_acc"};
     final String[] lb = {"خانه", "کالاها", "گزارش‌ها", "صندوق"};
-    final String[] keys = {"home", "prod", "pl", "bank"};
-
+    final String[] keys = {"home", "prod", "pl", "bank", "more"};
     FrameLayout bottomWrap = new FrameLayout(this);
     bottomWrap.setPadding(dp(12), dp(6), dp(12), dp(10));
 
