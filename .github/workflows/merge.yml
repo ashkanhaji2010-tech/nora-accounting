@@ -1,0 +1,34 @@
+name: Merge NORA parts into MainActivity
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Merge parts
+        run: |
+          cd app/src/main/java/com/nora/accounting
+          python3 -c "
+          import glob,re
+          fs=sorted(glob.glob('NORA_full_part*.txt'),key=lambda p:int(re.search(r'part(\d+)',p).group(1)))
+          print('files:',fs)
+          assert len(fs)==5, 'expected 5 parts'
+          s='\n'.join(open(f,encoding='utf-8').read().rstrip('\n') for f in fs)
+          open('MainActivity.java','w',encoding='utf-8').write(s+'\n')
+          print('lines:',s.count('\n')+1)
+          "
+
+      - name: Commit
+        run: |
+          git config user.email "actions@github.com"
+          git config user.name "NORA Bot"
+          git add app/src/main/java/com/nora/accounting/MainActivity.java
+          git commit -m "Merge NORA parts into MainActivity.java" || echo "nothing to commit"
+          git push
