@@ -1,0 +1,1717 @@
+package com.nora.accounting;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Dialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.TimePickerDialog;
+import android.content.BroadcastReceiver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.TimePicker;
+import android.widget.Toast;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+
+public class MainActivity extends FragmentActivity {
+
+    int NAVY = 0xFF132340, NAVY2 = 0xFF1E3A5F, TEAL = 0xFFC69C3A, TEAL2 = 0xFFE5C76B, SAVE = 0xFFB8860B;
+    int BLUE = 0xFF2563EB, GREEN = 0xFF16A34A, RED = 0xFFDC2626;
+    int BG = 0xFFF3F4F6, TEXT = 0xFF0F172A, MUTED = 0xFF64748B, LINE = 0xFFE2E8F0;
+    int CARD_BG = 0xFFFFFFFF, FIELD_BG = 0xFFF8FAFC;
+    final int WHITE = 0xFFFFFFFF, MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    boolean isDarkMode = false, isAuthenticated = false;
+    int currentTheme = 0;
+
+    SQLiteDatabase db;
+    SharedPreferences pf;
+    FrameLayout content, frame;
+    LinearLayout root, body, tbl;
+    TextView totTv;
+    LinearLayout[] navItem = new LinearLayout[5];
+    IconView[] navIc = new IconView[5];
+    TextView[] navLb = new TextView[5];
+    ArrayList<String> stack = new ArrayList<String>();
+    int tab = 0;
+    DecimalFormat df = new DecimalFormat("#,###", new DecimalFormatSymbols(Locale.US));
+
+    String invFilter = "all", payTab = "receive", prodTab = "prod", custFilter = "all", chqFilter = "0", invType = "sale";
+    String[] fv = {"0", "0", "0"};
+    ArrayList<String[]> items = new ArrayList<String[]>();
+    ArrayList<String[]> tempCheques = new ArrayList<String[]>();
+    Handler clockHandler = new Handler();
+    Runnable clockRunnable;
+    int currentStaffIdForTask = 0;
+    String tasksFilterStaff = null;
+    String pendingAttachUri = "";
+    EditText pendingAttachTarget = null;
+    int PICK_FILE_REQ = 8520;
+    int BACKUP_FILE_REQ = 8521;
+    int LOGO_FILE_REQ = 8522;
+    int CONTACT_PICK_REQ = 8523;static class DB extends SQLiteOpenHelper {
+    DB(Context c) { super(c, "nora_db_v40", null, 1); }
+    @Override public void onCreate(SQLiteDatabase d) {
+        d.execSQL("CREATE TABLE party(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,phone TEXT,email TEXT,addr TEXT,debit0 REAL,credit0 REAL,title TEXT,kind INTEGER,due_date TEXT)");
+        d.execSQL("CREATE TABLE warehouse(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,shop_id INTEGER)");
+        d.execSQL("CREATE TABLE unit(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT)");
+        d.execSQL("INSERT INTO unit(name) VALUES('عدد'),('کیلوگرم'),('متر'),('بسته')");
+        d.execSQL("CREATE TABLE product(id INTEGER PRIMARY KEY AUTOINCREMENT,code TEXT,name TEXT,kind INTEGER,unit TEXT,warehouse_id INTEGER,stock0 REAL,price REAL,buy_price REAL)");
+        d.execSQL("CREATE TABLE bank(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,no TEXT,card TEXT,sheba TEXT,owner TEXT,bal0 REAL,color TEXT,account_type TEXT,branch TEXT)");
+        d.execSQL("CREATE TABLE inv(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT,num INTEGER,date TEXT,party INTEGER,note TEXT,total REAL,pay_method TEXT,due_date TEXT,settled INTEGER DEFAULT 0,shop_id INTEGER DEFAULT 0)");
+        d.execSQL("CREATE TABLE item(id INTEGER PRIMARY KEY AUTOINCREMENT,inv INTEGER,prod INTEGER,name TEXT,qty REAL,price REAL,descr TEXT)");
+        d.execSQL("CREATE TABLE pay(id INTEGER PRIMARY KEY AUTOINCREMENT,type TEXT,date TEXT,party INTEGER,amount REAL,bank INTEGER,note TEXT,method TEXT,chq TEXT,due TEXT,status INTEGER,shop_id INTEGER DEFAULT 0)");
+        d.execSQL("CREATE TABLE doc(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,date TEXT,party INTEGER,descr TEXT,debit REAL,credit REAL,category TEXT)");
+        d.execSQL("CREATE TABLE reminder(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,date TEXT,time TEXT,level INTEGER)");
+        d.execSQL("CREATE TABLE staff(id INTEGER PRIMARY KEY AUTOINCREMENT,fname TEXT,lname TEXT,age INTEGER,role TEXT,field TEXT,phone TEXT,nid TEXT,address TEXT,salary REAL,due_date TEXT,active INTEGER DEFAULT 1)");
+        d.execSQL("CREATE TABLE tasks(id INTEGER PRIMARY KEY AUTOINCREMENT,staff_id INTEGER,title TEXT,descr TEXT,status INTEGER,date TEXT,attach_uri TEXT)");
+        d.execSQL("CREATE TABLE salary_pay(id INTEGER PRIMARY KEY AUTOINCREMENT,staff_id INTEGER,date TEXT,amount REAL,descr TEXT)");
+        d.execSQL("CREATE TABLE cheques(id INTEGER PRIMARY KEY AUTOINCREMENT,pay_id INTEGER,chq_no TEXT,bank TEXT,branch TEXT,serial TEXT,sayad TEXT,amount REAL,due_date TEXT,status INTEGER,cleared_date TEXT,cleared_note TEXT)");
+        d.execSQL("CREATE TABLE logs(id INTEGER PRIMARY KEY AUTOINCREMENT,ts TEXT,kind TEXT,descr TEXT,extra TEXT)");
+        d.execSQL("CREATE TABLE shops(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,logo TEXT)");
+        d.execSQL("INSERT INTO shops(name) VALUES('فروشگاه اصلی')");
+        d.execSQL("CREATE TABLE transfers(id INTEGER PRIMARY KEY AUTOINCREMENT,date TEXT,from_bank INTEGER,to_bank INTEGER,amount REAL,note TEXT)");
+    }
+    @Override public void onUpgrade(SQLiteDatabase d, int a, int b) { }
+    }class IconView extends View {
+    String name; int color;
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    IconView(Context c, String n, int col) { super(c); name = n; color = col; }
+    void setColor(int c) { color = c; invalidate(); }
+    void ln(Canvas c, float x1, float y1, float x2, float y2) { c.drawLine(x1, y1, x2, y2, p); }
+    void dot(Canvas c, float x, float y, float r) { p.setStyle(Paint.Style.FILL); c.drawCircle(x, y, r, p); p.setStyle(Paint.Style.STROKE); }
+    Path poly(float... v) { Path a = new Path(); a.moveTo(v[0], v[1]); for (int i = 2; i + 1 < v.length; i += 2) a.lineTo(v[i], v[i + 1]); return a; }
+    @Override protected void onDraw(Canvas c) {
+        float s = Math.min(getWidth(), getHeight()) / 24f;
+        c.save(); c.scale(s, s);
+        p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.9f);
+        p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        String n = name;
+        if (n.equals("home")) { c.drawPath(poly(3,11,12,3,21,11),p); c.drawPath(poly(5.5f,9.5f,5.5f,20,18.5f,20,18.5f,9.5f),p); c.drawPath(poly(10,20,10,14,14,14,14,20),p); }
+        else if (n.equals("receipt") || n.equals("doc")) { Path a=poly(6,3,18,3,18,21,15,19,12,21,9,19,6,21); a.close(); c.drawPath(a,p); ln(c,9,8,15,8); ln(c,9,12,15,12); }
+        else if (n.equals("swap")) { ln(c,4,8,19,8); c.drawPath(poly(15,4,19,8,15,12),p); ln(c,20,16,5,16); c.drawPath(poly(9,12,5,16,9,20),p); }
+        else if (n.equals("box")) { Path a=poly(12,3,20,7.5f,20,16.5f,12,21,4,16.5f,4,7.5f); a.close(); c.drawPath(a,p); c.drawPath(poly(4,7.5f,12,12,20,7.5f),p); ln(c,12,12,12,21); }
+        else if (n.equals("more")) { dot(c,5,12,2); dot(c,12,12,2); dot(c,19,12,2); }
+        else if (n.equals("tag")) { Path a=poly(3,12,12,3,21,3,21,12,12,21); a.close(); c.drawPath(a,p); dot(c,16.5f,7.5f,1.6f); }
+        else if (n.equals("cart")) { c.drawPath(poly(2.5f,4,5.5f,4,8,15,18,15,20.5f,7,6,7),p); dot(c,9.5f,19.5f,1.7f); dot(c,17,19.5f,1.7f); }
+        else if (n.equals("users")) { c.drawCircle(9,8,3.3f,p); c.drawArc(new RectF(3,14,15,26),180,180,false,p); c.drawCircle(17.5f,9,2.5f,p); c.drawArc(new RectF(14.5f,14.5f,22,23),200,140,false,p); }
+        else if (n.equals("undo")) { c.drawPath(poly(8,4.5f,4,9,8,13.5f),p); Path a=new Path(); a.moveTo(4,9); a.lineTo(14,9); a.quadTo(20,9,20,14.5f); a.quadTo(20,19.5f,14,19.5f); a.lineTo(9,19.5f); c.drawPath(a,p); }
+        else if (n.equals("redo")) { c.drawPath(poly(16,4.5f,20,9,16,13.5f),p); Path a=new Path(); a.moveTo(20,9); a.lineTo(10,9); a.quadTo(4,9,4,14.5f); a.quadTo(4,19.5f,10,19.5f); a.lineTo(15,19.5f); c.drawPath(a,p); }
+        else if (n.equals("chart")) { ln(c,6,20,6,14); ln(c,12,20,12,12); ln(c,18,20,18,10); c.drawPath(poly(3,9,8,6,12,8,20,3),p); c.drawPath(poly(16,3,20,3,20,7),p); }
+        else if (n.equals("down")) { ln(c,12,3.5f,12,14.5f); c.drawPath(poly(7.5f,10.5f,12,15,16.5f,10.5f),p); c.drawPath(poly(4,15.5f,4,20,20,20,20,15.5f),p); }
+        else if (n.equals("up")) { ln(c,12,15,12,4); c.drawPath(poly(7.5f,8.5f,12,4,16.5f,8.5f),p); c.drawPath(poly(4,15.5f,4,20,20,20,20,15.5f),p); }
+        else if (n.equals("cheque")) { c.drawRoundRect(new RectF(3,5,18,19),2.5f,2.5f,p); ln(c,6,10,11,10); ln(c,6,14,10,14); Path a=poly(20.5f,4,22.5f,6,15,14,12,15,13,12); a.close(); c.drawPath(a,p); }
+        else if (n.equals("folder")) { Path a=poly(3,6,10,6,12,8.5f,21,8.5f,21,19,3,19); a.close(); c.drawPath(a,p); }
+        else if (n.equals("scale")) { ln(c,12,4,12,20); ln(c,7.5f,20.5f,16.5f,20.5f); ln(c,4,7.5f,20,7.5f); ln(c,4,7.5f,1.8f,14); ln(c,4,7.5f,6.2f,14); c.drawArc(new RectF(1.8f,11.8f,6.2f,16.2f),0,180,false,p); ln(c,20,7.5f,17.8f,14); ln(c,20,7.5f,22.2f,14); c.drawArc(new RectF(17.8f,11.8f,22.2f,16.2f),0,180,false,p); }
+        else if (n.equals("bank")) { Path a=poly(3,9,12,3,21,9); a.close(); c.drawPath(a,p); ln(c,6,12,6,17); ln(c,10,12,10,17); ln(c,14,12,14,17); ln(c,18,12,18,17); ln(c,3,20,21,20); }
+        else if (n.equals("gear")) { c.drawCircle(12,12,3,p); c.drawCircle(12,12,6.8f,p); for (int i=0;i<8;i++){ double an=i*Math.PI/4; float cs=(float)Math.cos(an), sn=(float)Math.sin(an); ln(c,12+cs*6.8f,12+sn*6.8f,12+cs*9.5f,12+sn*9.5f); } }
+        else if (n.equals("bell")) { Path a=poly(5,18,7,16,7,11); a.quadTo(7,5.5f,12,5.5f); a.quadTo(17,5.5f,17,11); a.lineTo(17,16); a.lineTo(19,18); a.close(); c.drawPath(a,p); ln(c,12,3,12,5.5f); dot(c,12,20.8f,1.6f); }
+        else if (n.equals("eye")) { c.drawPath(poly(2,12,6,7,12,6,18,7,22,12),p); c.drawPath(poly(2,12,6,17,12,18,18,17,22,12),p); c.drawCircle(12,12,3,p); }
+        else if (n.equals("eye_off")) { c.drawPath(poly(2,12,6,7,12,6,18,7,22,12),p); c.drawPath(poly(2,12,6,17,12,18,18,17,22,12),p); c.drawCircle(12,12,3,p); ln(c,3,21,21,3); }        else if (n.equals("sun")) { c.drawCircle(12,12,5,p); for (int i=0;i<8;i++){ double an=i*Math.PI/4; float cs=(float)Math.cos(an), sn=(float)Math.sin(an); ln(c,12+cs*7.5f,12+sn*7.5f,12+cs*10,12+sn*10); } }
+        else if (n.equals("moon")) { p.setStyle(Paint.Style.FILL); Path m=new Path(); m.moveTo(15.5f,3f); m.quadTo(10f,4.5f,9f,10.5f); m.quadTo(8.5f,16.5f,14.5f,20f); m.quadTo(19f,22f,22f,18.5f); m.quadTo(18.5f,18f,16.5f,15f); m.quadTo(14.5f,12f,15.5f,8.5f); m.quadTo(16.5f,5.5f,19.5f,4.5f); m.quadTo(17.5f,3f,15.5f,3f); m.close(); c.drawPath(m,p); p.setStyle(Paint.Style.STROKE); }
+        else if (n.equals("lock")) { c.drawRoundRect(new RectF(5,11,19,21),3,3,p); ln(c,8,11,8,8); c.drawArc(new RectF(8,4,16,12),180,180,false,p); }
+        else if (n.equals("print")) { c.drawPath(poly(6,9,6,3,18,3,18,9),p); c.drawRoundRect(new RectF(3,9,21,17),2,2,p); c.drawRect(7,15,17,21,p); }
+        else if (n.equals("factory")) { Path a=poly(3,20,21,20,21,10,15,15,15,10,9,15,9,10,3,15); a.close(); c.drawPath(a,p); c.drawRect(6,4,18,8,p); }
+        else if (n.equals("smile")) { c.drawCircle(12,12,9,p); dot(c,9,10,1.2f); dot(c,15,10,1.2f); c.drawArc(new RectF(7,8,17,18),20,140,false,p); }
+        else if (n.equals("sad")) { c.drawCircle(12,12,9,p); dot(c,9,10,1.2f); dot(c,15,10,1.2f); c.drawArc(new RectF(7,14,17,24),200,140,false,p); }
+        else if (n.equals("neutral")) { c.drawCircle(12,12,9,p); dot(c,9,10,1.2f); dot(c,15,10,1.2f); ln(c,8,16,16,16); }
+        else if (n.equals("clock")) { c.drawCircle(12,12,9,p); ln(c,12,7,12,12); ln(c,12,12,16,14); }
+        else if (n.equals("search")) { c.drawCircle(10,10,7,p); ln(c,15,15,21,21); }
+        else if (n.equals("share")) { dot(c,18,5,2.5f); dot(c,6,12,2.5f); dot(c,18,19,2.5f); ln(c,8,11,16,6); ln(c,8,13,16,18); }
+        else if (n.equals("copy")) { c.drawRect(8,8,20,20,p); c.drawRect(4,4,16,16,p); }
+        else if (n.equals("chev_down")) { c.drawPath(poly(6,9,12,15,18,9),p); }
+        else if (n.equals("phone")) { Path a=poly(4,3,7,3,9,8,7.5f,9.5f,12.5f,14.5f,14,13,19,15,19,18,17,20,14,20,4,10,4,7); a.close(); c.drawPath(a,p); }
+        else if (n.equals("plus")) { ln(c,12,4,12,20); ln(c,4,12,20,12); }
+        else if (n.equals("star")) { Path a=poly(12,3,14.6f,9.2f,21,9.9f,16.2f,14.2f,17.5f,20.5f,12,17.2f,6.5f,20.5f,7.8f,14.2f,3,9.9f,9.4f,9.2f); a.close(); c.drawPath(a,p); }
+        else if (n.equals("calendar")) { c.drawRoundRect(new RectF(3,5,21,21),3,3,p); ln(c,3,10,21,10); ln(c,8,3,8,7); ln(c,16,3,16,7); }
+        else if (n.equals("location")) { Path a=poly(12,2,19,12,14,21,12,18,10,21,5,12); a.close(); c.drawPath(a,p); c.drawCircle(12,11,2.5f,p); }
+        else if (n.equals("pencil")) { Path a=poly(4,20,4,16,16,4,20,8,8,20); a.close(); c.drawPath(a,p); }
+        else if (n.equals("wallet")) { c.drawRoundRect(new RectF(3,6,21,19),3,3,p); c.drawRoundRect(new RectF(14,11,21,15),2,2,p); dot(c,16.8f,13,0.9f); ln(c,6,6,15,3.5f); }
+        else if (n.equals("contact")) { c.drawCircle(12,8,4,p); c.drawArc(new RectF(5,13,19,25),180,180,false,p); }
+        else if (n.equals("shop")) { Path a=poly(3,9,5,4,19,4,21,9); a.close(); c.drawPath(a,p); c.drawRect(5,9,19,20,p); ln(c,9,14,15,14); ln(c,9,17,15,17); }
+        else if (n.equals("switch_acc")) { ln(c,4,8,20,8); ln(c,4,16,20,16); c.drawPath(poly(16,5,20,8,16,11),p); c.drawPath(poly(8,13,4,16,8,19),p); }
+        else if (n.equals("list")) { ln(c,7,6,21,6); ln(c,7,12,21,12); ln(c,7,18,21,18); dot(c,4,6,1.1f); dot(c,4,12,1.1f); dot(c,4,18,1.1f); }
+        else if (n.equals("archive")) { c.drawRoundRect(new RectF(3,4,21,8),2,2,p); c.drawRect(5,8,19,20,p); ln(c,10,12,14,12); }
+        else { c.drawCircle(12,12,8,p); }
+        c.restore();
+    }
+}class BankLogoView extends View {
+    String bankName; int haloColor;
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    BankLogoView(Context c, String name, int halo) { super(c); bankName = name == null ? "" : name; haloColor = halo; }
+    @Override protected void onDraw(Canvas c) {
+        float w = getWidth(), h = getHeight();
+        float cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(haloColor); c.drawCircle(cx, cy, r, p);
+        p.setColor(0x33FFFFFF); c.drawCircle(cx, cy, r * 0.78f, p);
+        String n = bankName;
+        p.setStyle(Paint.Style.FILL);
+
+        if (n.contains("ملی")) {
+            p.setColor(0xFFFFD700); c.drawCircle(cx, cy, r * 0.55f, p);
+            p.setColor(0xFFDC2626); c.drawCircle(cx, cy, r * 0.40f, p);
+            p.setColor(0xFFFFFFFF);
+            Path a = new Path();
+            a.moveTo(cx, cy - r * 0.25f); a.lineTo(cx + r * 0.15f, cy + r * 0.25f); a.lineTo(cx - r * 0.15f, cy + r * 0.25f); a.close(); c.drawPath(a, p);
+        } else if (n.contains("صادرات")) {
+            p.setColor(0xFF1E3A8A);
+            c.drawRoundRect(new RectF(cx - r * 0.42f, cy - r * 0.45f, cx - r * 0.15f, cy + r * 0.45f), 6, 6, p);
+            c.drawRoundRect(new RectF(cx + r * 0.15f, cy - r * 0.45f, cx + r * 0.42f, cy + r * 0.45f), 6, 6, p);
+            c.drawCircle(cx, cy, r * 0.17f, p);
+        } else if (n.contains("شهر")) {
+            p.setColor(0xFFDC2626);
+            c.drawCircle(cx - r * 0.26f, cy - r * 0.32f, r * 0.11f, p);
+            c.drawCircle(cx, cy - r * 0.42f, r * 0.11f, p);
+            c.drawCircle(cx + r * 0.26f, cy - r * 0.32f, r * 0.11f, p);
+            Path a = new Path();
+            a.moveTo(cx + r * 0.32f, cy - r * 0.12f); a.quadTo(cx - r * 0.1f, cy, cx - r * 0.22f, cy + r * 0.24f);
+            a.quadTo(cx + r * 0.1f, cy + r * 0.24f, cx + r * 0.32f, cy + r * 0.1f); a.close(); c.drawPath(a, p);
+        } else if (n.contains("تجارت")) {
+            p.setColor(0xFF1D4ED8); c.drawCircle(cx, cy, r * 0.42f, p);
+            p.setColor(0xFF93C5FD); c.drawCircle(cx, cy, r * 0.2f, p);
+            p.setColor(0xFFFFFFFF); p.setStrokeWidth(4f); p.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < 8; i++) {
+                double an = i * Math.PI / 4;
+                c.drawLine(cx + (float) Math.cos(an) * r * 0.34f, cy + (float) Math.sin(an) * r * 0.34f,
+                        cx + (float) Math.cos(an) * r * 0.58f, cy + (float) Math.sin(an) * r * 0.58f, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        } else if (n.contains("پارسیان")) {
+            p.setColor(0xFF111827);
+            c.drawOval(new RectF(cx - r * 0.34f, cy - r * 0.42f, cx - r * 0.05f, cy + r * 0.08f), p);
+            c.drawOval(new RectF(cx + r * 0.05f, cy - r * 0.42f, cx + r * 0.34f, cy + r * 0.08f), p);
+            p.setColor(0xFFDC2626);
+            c.drawOval(new RectF(cx - r * 0.24f, cy - r * 0.04f, cx - r * 0.02f, cy + r * 0.38f), p);
+            c.drawOval(new RectF(cx + r * 0.02f, cy - r * 0.04f, cx + r * 0.24f, cy + r * 0.38f), p);
+        } else if (n.contains("مسکن")) {
+            p.setColor(0xFFEA580C);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6f);
+            c.drawRect(new RectF(cx - r * 0.4f, cy - r * 0.4f, cx + r * 0.4f, cy + r * 0.4f), p);
+            p.setStyle(Paint.Style.FILL);
+            Path a = new Path();
+            a.moveTo(cx - r * 0.28f, cy + r * 0.1f); a.lineTo(cx, cy - r * 0.14f);
+            a.lineTo(cx + r * 0.28f, cy + r * 0.1f); a.lineTo(cx + r * 0.28f, cy + r * 0.24f);
+            a.lineTo(cx, cy); a.lineTo(cx - r * 0.28f, cy + r * 0.24f); a.close(); c.drawPath(a, p);
+        } else if (n.contains("سامان")) {
+            p.setColor(0xFF38BDF8);
+            for (int i = 0; i < 6; i++) { c.save(); c.rotate(i * 60f, cx, cy); c.drawOval(new RectF(cx - r * 0.14f, cy - r * 0.5f, cx + r * 0.14f, cy - r * 0.1f), p); c.restore(); }
+            p.setColor(0xFFFFFFFF); c.drawCircle(cx, cy, r * 0.14f, p);
+        } else if (n.contains("ملت")) {
+            p.setColor(0xFFDC2626);
+            Path a = new Path();
+            a.moveTo(cx, cy - r * 0.42f); a.lineTo(cx + r * 0.38f, cy - r * 0.1f);
+            a.lineTo(cx + r * 0.24f, cy + r * 0.38f); a.lineTo(cx, cy + r * 0.18f);
+            a.lineTo(cx - r * 0.24f, cy + r * 0.38f); a.lineTo(cx - r * 0.38f, cy - r * 0.1f); a.close(); c.drawPath(a, p);
+            p.setColor(0xFFFBBF24); c.drawCircle(cx, cy, r * 0.14f, p);
+        } else if (n.contains("کشاورزی")) {
+            p.setColor(0xFF15803D);
+            c.drawRoundRect(new RectF(cx - r * 0.34f, cy - r * 0.42f, cx + r * 0.34f, cy + r * 0.24f), 6, 6, p);
+            p.setColor(0xFFFBBF24);
+            c.drawRect(new RectF(cx - r * 0.07f, cy - r * 0.52f, cx + r * 0.07f, cy + r * 0.42f), p);
+            c.drawRect(new RectF(cx - r * 0.34f, cy - r * 0.07f, cx + r * 0.34f, cy + r * 0.07f), p);
+        } else if (n.contains("ایران زمین") || n.contains("ایران‌زمین")) {
+            p.setColor(0xFF7C3AED);
+            for (int i = 0; i < 3; i++) { c.save(); c.rotate(i * 60f, cx, cy); c.drawArc(new RectF(cx - r * 0.5f, cy - r * 0.5f, cx + r * 0.5f, cy + r * 0.5f), 0, 120, true, p); c.restore(); }
+            p.setColor(0xFFFF1493); c.drawCircle(cx, cy, r * 0.18f, p);
+        } else if (n.contains("اقتصاد")) {
+            p.setColor(0xFF7C3AED);
+            c.drawRoundRect(new RectF(cx - r * 0.18f, cy - r * 0.45f, cx + r * 0.18f, cy + r * 0.2f), 4, 4, p);
+            c.drawCircle(cx + r * 0.45f, cy + r * 0.2f, r * 0.12f, p);
+            c.drawCircle(cx - r * 0.35f, cy - r * 0.1f, r * 0.08f, p);
+        } else if (n.contains("پاسارگاد")) {
+            p.setColor(0xFFF59E0B);
+            Path a = new Path();
+            a.moveTo(cx - r * 0.3f, cy + r * 0.4f); a.lineTo(cx - r * 0.3f, cy - r * 0.4f);
+            a.lineTo(cx + r * 0.3f, cy - r * 0.4f); a.lineTo(cx + r * 0.3f, cy + r * 0.4f); a.close(); c.drawPath(a, p);
+            p.setColor(0xFFFFFFFF); c.drawCircle(cx, cy, r * 0.14f, p);
+        } else if (n.contains("توسعه") && n.contains("تعاون")) {
+            p.setColor(0xFF06B6D4);
+            for (int i = 0; i < 6; i++) { c.save(); c.rotate(i * 60f, cx, cy); c.drawRoundRect(new RectF(cx - r * 0.12f, cy - r * 0.55f, cx + r * 0.12f, cy - r * 0.1f), 8, 8, p); c.restore(); }
+            p.setColor(0xFF64748B); c.drawCircle(cx, cy, r * 0.18f, p);
+        } else if (n.contains("دی")) {
+            p.setColor(0xFF0891B2);
+            c.drawArc(new RectF(cx - r * 0.45f, cy - r * 0.2f, cx + r * 0.05f, cy + r * 0.3f), 0, 360, false, p);
+            c.drawArc(new RectF(cx - r * 0.05f, cy - r * 0.2f, cx + r * 0.45f, cy + r * 0.3f), 0, 360, false, p);
+        } else if (n.contains("رفاه")) {
+            p.setColor(0xFF1D4ED8);
+            c.drawOval(new RectF(cx - r * 0.35f, cy - r * 0.45f, cx + r * 0.15f, cy), p);
+            p.setColor(0xFFE11D74);
+            c.drawOval(new RectF(cx - r * 0.15f, cy - r * 0.05f, cx + r * 0.3f, cy + r * 0.42f), p);
+            p.setColor(0xFFFFFFFF); c.drawCircle(cx + r * 0.32f, cy + r * 0.35f, r * 0.08f, p);
+        } else if (n.contains("سپه")) {
+            p.setColor(0xFF64748B);
+            c.drawCircle(cx, cy, r * 0.42f, p);
+            p.setColor(0xFFEA580C);
+            c.drawCircle(cx, cy, r * 0.5f, p);
+            p.setColor(0xFF64748B);
+            c.drawCircle(cx, cy, r * 0.44f, p);
+            p.setColor(0xFFE5E7EB);
+            c.drawCircle(cx, cy, r * 0.22f, p);
+        } else if (n.contains("پست")) {
+            p.setColor(0xFF16A34A);
+            c.drawCircle(cx, cy, r * 0.5f, p);
+            p.setColor(0xFFFFFFFF);
+            for (int i = 0; i < 3; i++) {
+                c.drawRoundRect(new RectF(cx - r * 0.35f + i * r * 0.18f, cy - r * 0.3f, cx - r * 0.2f + i * r * 0.18f, cy + r * 0.3f), 4, 4, p);
+            }
+        } else if (n.contains("بلو")) {
+            p.setColor(0xFF3B82F6);
+            c.drawRoundRect(new RectF(cx - r * 0.5f, cy - r * 0.35f, cx - r * 0.05f, cy + r * 0.35f), 12, 12, p);
+            c.drawRect(new RectF(cx + r * 0.05f, cy - r * 0.35f, cx + r * 0.25f, cy + r * 0.35f), p);
+            c.drawRoundRect(new RectF(cx + r * 0.3f, cy - r * 0.35f, cx + r * 0.55f, cy + r * 0.35f), 12, 12, p);
+            p.setColor(0xFF000000); c.drawCircle(cx - r * 0.25f, cy - r * 0.55f, r * 0.07f, p);
+        } else if (n.contains("سینا")) {
+            p.setColor(0xFFF97316);
+            c.drawCircle(cx, cy, r * 0.42f, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(cx, cy, r * 0.22f, p);
+            p.setColor(0xFFF97316);
+            c.drawCircle(cx, cy, r * 0.1f, p);
+        } else if (n.contains("سرمایه")) {
+            p.setColor(0xFF16A34A);
+            Path a = new Path();
+            a.moveTo(cx, cy - r * 0.45f);
+            a.lineTo(cx + r * 0.4f, cy);
+            a.lineTo(cx, cy + r * 0.45f);
+            a.lineTo(cx - r * 0.4f, cy);
+            a.close();
+            c.drawPath(a, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(cx, cy, r * 0.14f, p);
+        } else if (n.contains("رسالت")) {
+            p.setColor(0xFF059669);
+            c.drawRoundRect(new RectF(cx - r * 0.4f, cy - r * 0.4f, cx + r * 0.4f, cy + r * 0.4f), 12, 12, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawRect(new RectF(cx - r * 0.2f, cy - r * 0.15f, cx + r * 0.2f, cy + r * 0.15f), p);
+        } else if (n.contains("صنعت")) {
+            p.setColor(0xFF0D9488);
+            c.drawRect(new RectF(cx - r * 0.4f, cy - r * 0.4f, cx + r * 0.4f, cy + r * 0.4f), p);
+            p.setColor(0xFFFBBF24);
+            c.drawRect(new RectF(cx - r * 0.1f, cy - r * 0.45f, cx + r * 0.1f, cy + r * 0.45f), p);
+        } else if (n.contains("کارآفرین")) {
+            p.setColor(0xFF7C3AED);
+            c.drawCircle(cx, cy, r * 0.45f, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(cx, cy, r * 0.25f, p);
+            p.setColor(0xFF7C3AED);
+            c.drawCircle(cx, cy, r * 0.1f, p);
+        } else if (n.contains("مهر")) {
+            p.setColor(0xFFC2410C);
+            c.drawCircle(cx, cy, r * 0.45f, p);
+            p.setColor(0xFFFFFFFF);
+            Path a = new Path();
+            a.moveTo(cx - r * 0.2f, cy);
+            a.lineTo(cx + r * 0.2f, cy);
+            a.lineTo(cx, cy - r * 0.25f);
+            a.close();
+            c.drawPath(a, p);
+        } else if (n.contains("گردشگری")) {
+            p.setColor(0xFF0891B2);
+            c.drawCircle(cx, cy, r * 0.45f, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawCircle(cx, cy, r * 0.18f, p);
+        } else if (n.contains("آینده")) {
+            p.setColor(0xFF1E40AF);
+            c.drawRoundRect(new RectF(cx - r * 0.35f, cy - r * 0.35f, cx + r * 0.35f, cy + r * 0.35f), 10, 10, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawRect(new RectF(cx - r * 0.18f, cy - r * 0.18f, cx + r * 0.18f, cy + r * 0.18f), p);
+        } else {
+            p.setColor(0xFFFFFFFF);
+            Path a = new Path();
+            a.moveTo(cx - r * 0.42f, cy - r * 0.08f); a.lineTo(cx, cy - r * 0.42f); a.lineTo(cx + r * 0.42f, cy - r * 0.08f); a.close(); c.drawPath(a, p);
+            c.drawRect(new RectF(cx - r * 0.3f, cy - r * 0.04f, cx + r * 0.3f, cy + r * 0.34f), p);
+        }
+    }
+}
+
+int getBankLogoRes(String name) {
+    if (name == null) return 0;
+    if (name.contains("پاسارگاد")) return R.drawable.b1;
+    if (name.contains("دی")) return R.drawable.b2;
+    if (name.contains("ملی")) return R.drawable.b3;
+    if (name.contains("صادرات")) return R.drawable.b4;
+    if (name.contains("سامان")) return R.drawable.b5;
+    if (name.contains("شهر")) return R.drawable.b6;
+    if (name.contains("تجارت")) return R.drawable.b7;
+    if (name.contains("مسکن")) return R.drawable.b8;
+    if (name.contains("ملت")) return R.drawable.b9;
+    if (name.contains("پارسیان")) return R.drawable.b10;
+    if (name.contains("آینده")) return R.drawable.b11;
+    if (name.contains("گردشگری")) return R.drawable.b12;
+    if (name.contains("ایران زمین")) return R.drawable.b13;
+    if (name.contains("مهر")) return R.drawable.b14;
+    if (name.contains("رفاه")) return R.drawable.b15;
+    if (name.contains("رسالت")) return R.drawable.b16;
+    if (name.contains("سرمایه")) return R.drawable.b17;
+    if (name.contains("سپه")) return R.drawable.b18;
+    if (name.contains("سینا")) return R.drawable.b19;
+    if (name.contains("صنعت")) return R.drawable.b20;
+    if (name.contains("پست")) return R.drawable.b21;
+    if (name.contains("کارآفرین")) return R.drawable.b22;
+    if (name.contains("اقتصاد")) return R.drawable.b23;
+    if (name.contains("بلو")) return R.drawable.b24;
+    if (name.contains("کشاورزی")) return R.drawable.b25;
+    if (name.contains("توسعه")) return R.drawable.b26;
+    return 0;
+}
+
+View makeBankLogoView(String bankName, int sizeDp, int haloColor) {
+    FrameLayout wrap = new FrameLayout(this);
+    GradientDrawable haloBg = new GradientDrawable();
+    haloBg.setShape(GradientDrawable.OVAL);
+    haloBg.setColor(lighten(haloColor, 0.78f));
+    wrap.setBackground(haloBg);
+    int res = getBankLogoRes(bankName);
+    if (res != 0) {
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(res);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        int pad = dp((int) (sizeDp * 0.12f));
+        iv.setPadding(pad, pad, pad, pad);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp));
+        lp.gravity = Gravity.CENTER;
+        wrap.addView(iv, lp);
+    } else {
+        BankLogoView lv = new BankLogoView(this, bankName, haloColor);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp((int) (sizeDp * 0.8f)), dp((int) (sizeDp * 0.8f)));
+        lp.gravity = Gravity.CENTER;
+        wrap.addView(lv, lp);
+    }
+    wrap.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+    return wrap;
+}String detectBankName(String input) {
+    if (input == null) return "";
+    String s = input.trim();
+    if (s.length() == 0) return "";
+    String[] known = {
+            "بانک ملی","بانک صادرات","بانک شهر","بانک تجارت","بانک پارسیان",
+            "بانک مسکن","بانک سامان","بانک ملت","بانک کشاورزی","بانک ایران زمین",
+            "بانک اقتصاد نوین","بانک پاسارگاد","بانک توسعه تعاون","بانک دی",
+            "بانک رفاه کارگران","بانک سپه","پست بانک ایران","بلوبانک",
+            "بانک سینا","بانک سرمایه","بانک قرض الحسنه رسالت","بانک صنعت و معدن",
+            "بانک کارآفرین","بانک قرض الحسنه مهر ایران","بانک گردشگری","بانک آینده"
+    };
+    String[] keys = {
+            "ملی","صادرات","شهر","تجارت","پارسیان",
+            "مسکن","سامان","ملت","کشاورزی","ایران زمین",
+            "اقتصاد","پاسارگاد","توسعه","دی",
+            "رفاه","سپه","پست","بلو",
+            "سینا","سرمایه","رسالت","صنعت",
+            "کارآفرین","مهر","گردشگری","آینده"
+    };
+    for (int i = 0; i < keys.length; i++) {
+        if (s.contains(keys[i])) return known[i];
+    }
+    return input.trim();
+}
+
+int bankHaloColor(String name) {
+    if (name == null) name = "";
+    if (name.contains("ملی")) return 0xFF1E3A8A;
+    if (name.contains("صادرات")) return 0xFF1D4ED8;
+    if (name.contains("شهر")) return 0xFFEF4444;
+    if (name.contains("تجارت")) return 0xFF2563EB;
+    if (name.contains("پارسیان")) return 0xFFB91C1C;
+    if (name.contains("مسکن")) return 0xFFF97316;
+    if (name.contains("سامان")) return 0xFF0284C7;
+    if (name.contains("ملت")) return 0xFFDC2626;
+    if (name.contains("کشاورزی")) return 0xFF16A34A;
+    if (name.contains("ایران زمین")) return 0xFF7C3AED;
+    if (name.contains("اقتصاد")) return 0xFF7C3AED;
+    if (name.contains("پاسارگاد")) return 0xFFD97706;
+    if (name.contains("توسعه")) return 0xFF06B6D4;
+    if (name.contains("دی")) return 0xFF0891B2;
+    if (name.contains("رفاه")) return 0xFF1D4ED8;
+    if (name.contains("سپه")) return 0xFFEA580C;
+    if (name.contains("پست")) return 0xFF16A34A;
+    if (name.contains("بلو")) return 0xFF3B82F6;
+    if (name.contains("سینا")) return 0xFFF97316;
+    if (name.contains("سرمایه")) return 0xFF16A34A;
+    if (name.contains("رسالت")) return 0xFF059669;
+    if (name.contains("صنعت")) return 0xFF0D9488;
+    if (name.contains("کارآفرین")) return 0xFF7C3AED;
+    if (name.contains("مهر")) return 0xFFC2410C;
+    if (name.contains("گردشگری")) return 0xFF0891B2;
+    if (name.contains("آینده")) return 0xFF1E40AF;
+    return 0xFF16A34A;
+}
+
+String bankDisplayName(String name) {
+    if (name == null) return "";
+    if (name.contains("ایران زمین")) return "بانک ایران زمین";
+    if (name.contains("اقتصاد")) return "بانک اقتصاد نوین";
+    if (name.contains("توسعه")) return "بانک توسعه تعاون";
+    if (name.contains("رفاه")) return "بانک رفاه کارگران";
+    if (name.contains("پست")) return "پست بانک ایران";
+    if (name.contains("بلو")) return "بلوبانک";
+    if (name.contains("سینا")) return "بانک سینا";
+    if (name.contains("سرمایه")) return "بانک سرمایه";
+    if (name.contains("رسالت")) return "بانک قرض الحسنه رسالت";
+    if (name.contains("صنعت")) return "بانک صنعت و معدن";
+    if (name.contains("کارآفرین")) return "بانک کارآفرین";
+    if (name.contains("مهر")) return "بانک قرض الحسنه مهر ایران";
+    if (name.contains("گردشگری")) return "بانک گردشگری";
+    if (name.contains("آینده")) return "بانک آینده";
+    return name;
+}
+
+Typeface bankFont(String name) {
+    if (name == null) name = "";
+    if (name.contains("ایران زمین") || name.contains("اقتصاد")) return Typeface.create("serif", Typeface.BOLD);
+    if (name.contains("پارسیان") || name.contains("ملی")) return Typeface.create("serif", Typeface.ITALIC);
+    if (name.contains("بلو")) return Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    if (name.contains("پست")) return Typeface.create("cursive", Typeface.BOLD);
+    return Typeface.DEFAULT_BOLD;
+}class ToggleSwitch extends View {
+    boolean checked; Runnable onChange;
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    ToggleSwitch(Context c, boolean init) { super(c); checked = init; }
+    void setOnChange(Runnable r) { onChange = r; }
+    @Override protected void onMeasure(int wSpec, int hSpec) { setMeasuredDimension(dp(48), dp(26)); }
+    @Override protected void onDraw(Canvas c) {
+        float w = getWidth(), h = getHeight(), r = h / 2f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(checked ? TEAL : (isDarkMode ? 0xFF475569 : 0xFFCBD5E1));
+        c.drawRoundRect(new RectF(0, 0, w, h), r, r, p);
+        float cx = checked ? (w - r) : r;
+        p.setColor(0xFFFFFFFF);
+        c.drawCircle(cx, r, r - dp(2), p);
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if (e.getAction() == MotionEvent.ACTION_UP) { checked = !checked; invalidate(); if (onChange != null) onChange.run(); return true; }
+        return true;
+    }
+}
+
+class BarChartView extends View {
+    double[] values = new double[0]; String[] labels = new String[0];
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    BarChartView(Context c) { super(c); }
+    @Override protected void onDraw(Canvas c) {
+        super.onDraw(c);
+        if (values == null || values.length == 0) return;
+        float w = getWidth(), h = getHeight();
+        float padL = dp(12), padR = dp(12), padT = dp(14), padB = dp(28);
+        float chartW = w - padL - padR, chartH = h - padT - padB;
+        double max = 0; for (double v : values) if (v > max) max = v;
+        if (max == 0) max = 1;
+        p.setColor(LINE); p.setStrokeWidth(1f); p.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i <= 4; i++) { float y = padT + chartH * i / 4f; c.drawLine(padL, y, w - padR, y, p); }
+        int n = values.length; float slot = chartW / n, barW = slot * 0.45f;
+        int[] cols = {GREEN, RED, 0xFFF59E0B, TEAL};
+        p.setTextSize(dp(10)); p.setTextAlign(Paint.Align.CENTER);
+        for (int i = 0; i < n; i++) {
+            float cx = padL + slot * i + slot / 2f;
+            float valH = (float) (values[i] / max) * chartH;
+            float left = cx - barW / 2f, right = cx + barW / 2f;
+            float top = padT + chartH - valH, bottom = padT + chartH;
+            p.setStyle(Paint.Style.FILL); p.setColor(cols[i % cols.length]);
+            c.drawRoundRect(new RectF(left, top, right, bottom), 8, 8, p);
+            p.setColor(MUTED);
+            if (labels.length > i) c.drawText(labels[i], cx, h - dp(8), p);
+        }
+    }
+}
+
+// ---------- طرح کارت بانکی ----------
+String bankCardCode(String name) {
+    if (name == null) return "";
+    if (name.contains("پاسارگاد")) return "pasargad";
+    if (name.contains("دی")) return "day";
+    if (name.contains("ملی")) return "melli";
+    if (name.contains("صادرات")) return "saderat";
+    if (name.contains("سامان")) return "saman";
+    if (name.contains("شهر")) return "shahr";
+    if (name.contains("تجارت")) return "tejarat";
+    if (name.contains("مسکن")) return "maskan";
+    if (name.contains("ملت")) return "mellat";
+    if (name.contains("پارسیان")) return "parsian";
+    if (name.contains("آینده")) return "ayandeh";
+    if (name.contains("گردشگری")) return "gardeshgari";
+    if (name.contains("ایران زمین")) return "iranzamin";
+    if (name.contains("مهر")) return "mehr";
+    if (name.contains("رفاه")) return "refah";
+    if (name.contains("رسالت")) return "resalat";
+    if (name.contains("سرمایه")) return "sarmayeh";
+    if (name.contains("سپه")) return "sepeh";
+    if (name.contains("سینا")) return "sina";
+    if (name.contains("صنعت")) return "sanat";
+    if (name.contains("پست")) return "post";
+    if (name.contains("کارآفرین")) return "karafarin";
+    if (name.contains("اقتصاد")) return "eghtesad";
+    if (name.contains("بلو")) return "blu";
+    if (name.contains("کشاورزی")) return "keshavarzi";
+    if (name.contains("توسعه")) return "tosee";
+    return "";
+}
+
+// اگر تصویری با نام cardbg_<code> در res/drawable بگذارید، همان روی کارت استفاده می‌شود
+int getBankCardBgRes(String name) {
+    String code = bankCardCode(name);
+    if (code.length() == 0) return 0;
+    try {
+        return getResources().getIdentifier("cardbg_" + code, "drawable", getPackageName());
+    } catch (Exception e) { return 0; }
+}
+
+LinearLayout cardField(String label, String value, int vsp) {
+    LinearLayout f = new LinearLayout(this);
+    f.setOrientation(LinearLayout.VERTICAL);
+    f.addView(tv(label, 10, 0xB3FFFFFF, false));
+    TextView v = tv(value, vsp, 0xFFFFFFFF, true);
+    v.setSingleLine(true);
+    v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    v.setPadding(0, dp(2), 0, 0);
+    f.addView(v);
+    return f;
+}
+
+class ChipView extends View {
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    ChipView(Context c) { super(c); }
+    @Override protected void onDraw(Canvas cv) {
+        float w = getWidth(), h = getHeight();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.LinearGradient(0, 0, w, h, new int[]{0xFFF7E9B4, 0xFFC9A227}, null, android.graphics.Shader.TileMode.CLAMP));
+        cv.drawRoundRect(new RectF(dp(1), dp(1), w - dp(1), h - dp(1)), dp(7), dp(7), p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(1));
+        p.setColor(0x66000000);
+        cv.drawLine(w * 0.32f, dp(3), w * 0.32f, h - dp(3), p);
+        cv.drawLine(w * 0.68f, dp(3), w * 0.68f, h - dp(3), p);
+        cv.drawLine(dp(3), h * 0.5f, w - dp(3), h * 0.5f, p);
+        cv.drawRoundRect(new RectF(w * 0.30f, h * 0.30f, w * 0.70f, h * 0.70f), dp(4), dp(4), p);
+    }
+}
+
+class CardArtView extends View {
+    String bank;
+    int c1, c2, kind;
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    CardArtView(Context ctx, String bankName, int base, int light) {
+        super(ctx);
+        bank = bankName == null ? "" : bankName;
+        c1 = base; c2 = light;
+        if (bank.contains("ملی")) kind = 0;
+        else if (bank.contains("ملت") || bank.contains("سامان")) kind = 1;
+        else if (bank.contains("صادرات") || bank.contains("پارسارگاد")) kind = 2;
+        else if (bank.contains("تجارت") || bank.contains("پاسارگاد")) kind = 3;
+        else kind = Math.abs(bank.hashCode()) % 4;
+    }
+    @Override protected void onDraw(Canvas cv) {
+        float w = getWidth(), h = getHeight();
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new android.graphics.LinearGradient(0, 0, w, h,
+                new int[]{c2, c1}, new float[]{0f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+        if (kind == 0) drawMountains(cv, w, h);
+        else if (kind == 1) drawWaves(cv, w, h);
+        else if (kind == 2) drawRings(cv, w, h);
+        else drawBands(cv, w, h);
+
+        // قوس طلایی پایین کارت
+        Path g = new Path();
+        g.moveTo(0, h);
+        g.lineTo(0, h - h * 0.20f);
+        g.quadTo(w * 0.30f, h - h * 0.02f, w * 0.64f, h - h * 0.10f);
+        g.quadTo(w * 0.86f, h - h * 0.15f, w, h - h * 0.04f);
+        g.lineTo(w, h);
+        g.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x40FFD98A);
+        cv.drawPath(g, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(1));
+        p.setColor(0x66FFE7B0);
+        cv.drawPath(g, p);
+    }
+    void drawMountains(Canvas cv, float w, float h) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x26FFFFFF);
+        cv.drawCircle(w * 0.20f, h * 0.30f, h * 0.15f, p);
+
+        Path m2 = new Path();
+        m2.moveTo(w * 0.40f, h * 0.90f); m2.lineTo(w * 0.72f, h * 0.46f); m2.lineTo(w * 1.04f, h * 0.90f); m2.close();
+        p.setColor(0x33FFFFFF);
+        cv.drawPath(m2, p);
+
+        Path m1 = new Path();
+        m1.moveTo(w * 0.12f, h * 0.90f); m1.lineTo(w * 0.48f, h * 0.32f); m1.lineTo(w * 0.84f, h * 0.90f); m1.close();
+        p.setColor(0x55FFFFFF);
+        cv.drawPath(m1, p);
+
+        Path s = new Path();
+        s.moveTo(w * 0.48f, h * 0.32f);
+        s.lineTo(w * 0.555f, h * 0.455f);
+        s.lineTo(w * 0.48f, h * 0.415f);
+        s.lineTo(w * 0.42f, h * 0.47f);
+        s.close();
+        p.setColor(0xAAFFFFFF);
+        cv.drawPath(s, p);
+    }
+    void drawWaves(Canvas cv, float w, float h) {
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 3; i >= 0; i--) {
+            float y = h * (0.42f + 0.13f * i);
+            Path a = new Path();
+            a.moveTo(0, y);
+            a.quadTo(w * 0.26f, y - h * 0.10f, w * 0.52f, y);
+            a.quadTo(w * 0.78f, y + h * 0.10f, w, y - h * 0.05f);
+            a.lineTo(w, h);
+            a.lineTo(0, h);
+            a.close();
+            p.setColor(i % 2 == 0 ? 0x22FFFFFF : 0x14000000);
+            cv.drawPath(a, p);
+        }
+    }
+    void drawRings(Canvas cv, float w, float h) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(dp(2));
+        for (int i = 0; i < 6; i++) {
+            p.setColor(0x1FFFFFFF);
+            cv.drawCircle(w * 0.82f, h * 0.22f, h * (0.18f + i * 0.14f), p);
+        }
+    }
+    void drawBands(Canvas cv, float w, float h) {
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 5; i++) {
+            Path a = new Path();
+            float x = w * (0.45f + i * 0.16f);
+            a.moveTo(x, h);
+            a.lineTo(x + w * 0.14f, 0);
+            a.lineTo(x + w * 0.24f, 0);
+            a.lineTo(x + w * 0.10f, h);
+            a.close();
+            p.setColor(i % 2 == 0 ? 0x1FFFFFFF : 0x0FFFFFFF);
+            cv.drawPath(a, p);
+        }
+    }
+}
+
+void applyTheme(int theme, boolean dark) {
+    currentTheme = theme; isDarkMode = dark;
+    GREEN = 0xFF16A34A; RED = 0xFFDC2626; BLUE = 0xFF2563EB;
+    int[][] themes = {
+            {0xFF132340, 0xFF1E3A5F, 0xFFC69C3A, 0xFFE5C76B, 0xFFB8860B},
+            {0xFF0B3B2D, 0xFF145A44, 0xFF17B978, 0xFF34D399, 0xFF059669},
+            {0xFF0D3B5C, 0xFF155E75, 0xFF1ECBE1, 0xFF67E8F9, 0xFF0891B2},
+            {0xFF4A6182, 0xFF5B7394, 0xFFB2D4FF, 0xFFDBEAFE, 0xFF3B82F6},
+            {0xFF2D1454, 0xFF3B1C6B, 0xFFA855F7, 0xFFC084FC, 0xFF9333EA},
+            {0xFF262B30, 0xFF343B42, 0xFF9CA3AF, 0xFFD1D5DB, 0xFF6B7280},
+            {0xFF4A2E1B, 0xFF6B4226, 0xFFC47B46, 0xFFE0A370, 0xFFB45309},
+            {0xFF64748B, 0xFF94A3B8, 0xFF3B82F6, 0xFF60A5FA, 0xFF2563EB},
+            {0xFF7C2D12, 0xFF9A3412, 0xFFFB923C, 0xFFFDBA74, 0xFFEA580C},
+            {0xFF0F766E, 0xFF115E59, 0xFF2DD4BF, 0xFF5EEAD4, 0xFF14B8A6},
+            {0xFF4C1D95, 0xFF5B21B6, 0xFF8B5CF6, 0xFFA78BFA, 0xFF7C3AED},
+            {0xFF1E1B4B, 0xFF312E81, 0xFF6366F1, 0xFF818CF8, 0xFF4F46E5}
+    };
+    int[] t = themes[theme % themes.length];
+    NAVY = t[0]; NAVY2 = t[1]; TEAL = t[2]; TEAL2 = t[3]; SAVE = t[4];
+    if (dark) {
+        BG = 0xFF0B1220; TEXT = 0xFFF8FAFC; MUTED = 0xFF94A3B8; LINE = 0xFF2E3A4F; CARD_BG = 0xFF1A2436; FIELD_BG = 0xFF223047;
+    } else {
+        BG = 0xFFF3F4F6; TEXT = 0xFF0F172A; MUTED = 0xFF64748B; LINE = 0xFFE2E8F0; CARD_BG = 0xFFFFFFFF; FIELD_BG = 0xFFF8FAFC;
+    }
+}
+
+int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+GradientDrawable rd(int color, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(r)); return g; }
+GradientDrawable rd(int color, int r, int stroke) { GradientDrawable g = rd(color, r); g.setStroke(dp(1), stroke); return g; }
+int lighten(int c, float f) { return Color.rgb((int)(Color.red(c)+(255-Color.red(c))*f), (int)(Color.green(c)+(255-Color.green(c))*f), (int)(Color.blue(c)+(255-Color.blue(c))*f)); }
+String toHex(int c) { return String.format("#%06X", 0xFFFFFF & c); }
+
+View iconBox(String name, int color, int box, int ic, int radius) {
+    FrameLayout f = new FrameLayout(this);
+    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{lighten(color, 0.38f), color});
+    g.setCornerRadius(dp(radius)); f.setBackground(g); f.setElevation(dp(2));
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(ic), dp(ic)); lp.gravity = Gravity.CENTER;
+    f.addView(new IconView(this, name, WHITE), lp);
+    f.setLayoutParams(new LinearLayout.LayoutParams(dp(box), dp(box)));
+    return f;
+}
+
+void animateIn(View v) {
+    v.setAlpha(0f);
+    v.setTranslationY(dp(16));
+    v.animate().alpha(1f).translationY(0f).setDuration(220).start();
+}@Override protected void onCreate(Bundle s) {
+    super.onCreate(s);
+    pf = getSharedPreferences("nora", MODE_PRIVATE);
+    currentTheme = pf.getInt("theme", 0);
+    isDarkMode = pf.getBoolean("dark_mode", false);
+    applyTheme(currentTheme, isDarkMode);
+
+    db = new DB(this).getWritableDatabase();
+    getWindow().setStatusBarColor(NAVY);
+    getWindow().setNavigationBarColor(NAVY);
+    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+    boolean hasCompany = pf.getString("company", "").length() > 0;
+if (!hasCompany) {
+    pf.edit().putString("company", "فروشگاه من").putBoolean("tour_done", true).apply();
+    isAuthenticated = true;
+    try { initMain(); } catch (Exception e) { toast("خطا: " + e.toString()); }
+} else if (!isAuthenticated && pf.getString("pin", "").length() > 0) {
+    showLockScreen();
+} else {
+    try { initMain(); } catch (Exception e) { toast("خطا: " + e.toString()); }
+  }
+}
+
+@Override protected void onPause() {
+    super.onPause();
+    if (pf != null && pf.getString("pin", "").length() > 0) pf.edit().putLong("last_bg", System.currentTimeMillis()).apply();
+    if (clockRunnable != null) clockHandler.removeCallbacks(clockRunnable);
+}
+
+@Override protected void onResume() {
+    super.onResume();
+    if (isAuthenticated && pf.getString("pin", "").length() > 0) {
+        int timeout = pf.getInt("lock_timeout", 5);
+        long last = pf.getLong("last_bg", 0);
+        if (timeout > 0 && last > 0) {
+            long diff = System.currentTimeMillis() - last;
+            if (diff > (long) timeout * 60L * 1000L) { isAuthenticated = false; showLockScreen(); }
+        }
+    }
+    checkAutoBackupAndNotifications();
+}
+
+void initMain() {
+    LinearLayout main = col();
+    main.setBackgroundColor(BG);
+    main.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    content = new FrameLayout(this);
+    main.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+    final String[] ic = {"home", "box", "chart", "switch_acc"};
+    final String[] lb = {"خانه", "کالاها", "گزارش‌ها", "صندوق"};
+    final String[] keys = {"home", "prod", "pl", "bank", "more"};
+    FrameLayout bottomWrap = new FrameLayout(this);
+    bottomWrap.setPadding(dp(12), dp(6), dp(12), dp(10));
+
+    LinearLayout nv = new LinearLayout(this);
+    nv.setOrientation(LinearLayout.HORIZONTAL);
+    GradientDrawable nvg = glassNavBg();
+    nv.setBackground(nvg);
+    nv.setPadding(dp(6), dp(8), dp(6), dp(8));
+    nv.setElevation(dp(10));
+
+    navItem = new LinearLayout[5];
+    navIc = new IconView[5];
+    navLb = new TextView[5];
+
+    for (int i = 0; i < 4; i++) {
+        final String key = keys[i];
+        LinearLayout it = col();
+        it.setGravity(Gravity.CENTER);
+        it.setPadding(0, dp(7), 0, dp(7));
+        navIc[i] = new IconView(this, ic[i], MUTED);
+        navLb[i] = ctr(tv(lb[i], 10, MUTED, true));
+        navLb[i].setSingleLine(true);
+        it.addView(navIc[i], new LinearLayout.LayoutParams(dp(24), dp(24)));
+        it.addView(navLb[i]);
+        click(it, new Runnable() { public void run() { show(key); } });
+        navItem[i] = it;
+        nv.addView(it, new LinearLayout.LayoutParams(0, WRAP, 1f));
+    }
+
+    LinearLayout midSpace = col();
+    midSpace.setGravity(Gravity.CENTER);
+    TextView fab = ctr(tv("+", 30, 0xFFFFFFFF, true));
+    GradientDrawable fbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{lighten(TEAL, 30f / 100f), TEAL});
+    fbg.setShape(GradientDrawable.OVAL);
+    fbg.setStroke(dp(3), TEAL2);
+    fab.setBackground(fbg);
+    fab.setElevation(dp(8));
+    click(fab, new Runnable() {
+        public void run() { showQuickAddMenu(); }
+    });
+    FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(dp(58), dp(58));
+    fabLp.gravity = Gravity.CENTER;
+    bottomWrap.addView(fab, fabLp);
+    midSpace.setLayoutParams(new LinearLayout.LayoutParams(dp(64), WRAP));
+    nv.addView(midSpace);
+
+    for (int i = 4; i < 5; i++) {
+        final String key = keys[i];
+        LinearLayout it = col();
+        it.setGravity(Gravity.CENTER);
+        it.setPadding(0, dp(7), 0, dp(7));
+        navIc[i] = new IconView(this, "list", MUTED);
+        navLb[i] = ctr(tv("بیشتر", 10, MUTED, true));
+        navLb[i].setSingleLine(true);
+        it.addView(navIc[i], new LinearLayout.LayoutParams(dp(24), dp(24)));
+        it.addView(navLb[i]);
+        click(it, new Runnable() { public void run() { show("more"); } });
+        navItem[i] = it;
+        nv.addView(it, new LinearLayout.LayoutParams(0, WRAP, 1f));
+    }
+
+    bottomWrap.addView(nv, new FrameLayout.LayoutParams(MATCH, WRAP));
+    main.addView(bottomWrap, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+    setContentView(main);
+    show("home");
+}
+
+void showQuickAddMenu() {
+    LinearLayout mb = col();
+    final Dialog md = sheet("ثبت سریع", mb);
+    mb.addView(btn("فاکتور فروش", SAVE, new Runnable() { public void run() { md.dismiss(); newInvoice("sale"); } }), mp(8));
+    mb.addView(btn("فاکتور خرید", SAVE, new Runnable() { public void run() { md.dismiss(); newInvoice("purchase"); } }), mp(8));
+    mb.addView(btn("دریافت", GREEN, new Runnable() { public void run() { md.dismiss(); payTab = "receive"; show("pay"); newPay("receive"); } }), mp(8));
+    mb.addView(btn("پرداخت", RED, new Runnable() { public void run() { md.dismiss(); payTab = "pay"; show("pay"); newPay("pay"); } }), mp(8));
+    mb.addView(btn("مشتری جدید", BLUE, new Runnable() { public void run() { md.dismiss(); newParty(); } }), mp(8));
+    mb.addView(btn("کالای جدید", TEAL, new Runnable() { public void run() { md.dismiss(); newProduct(); } }), mp(8));
+    mb.addView(btn("شارژ / انتقال حساب", NAVY2, new Runnable() { public void run() { md.dismiss(); transferDialog(); } }), mp(8));
+}void showRegisterScreen() {
+    ScrollView sv = new ScrollView(this);
+    LinearLayout root = col();
+    root.setBackgroundColor(0xFF0B1220);
+    root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    root.setGravity(Gravity.CENTER_HORIZONTAL);
+    root.setPadding(dp(24), dp(60), dp(24), dp(40));
+
+    FrameLayout logoWrap = new FrameLayout(this);
+    GradientDrawable lg = new GradientDrawable();
+    lg.setShape(GradientDrawable.OVAL);
+    lg.setColor(0xFF1E3A5F);
+    logoWrap.setBackground(lg);
+    FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(96), dp(96));
+    llp.gravity = Gravity.CENTER;
+    logoWrap.addView(new IconView(this, "factory", TEAL2), llp);
+    root.addView(logoWrap, new LinearLayout.LayoutParams(dp(96), dp(96)));
+
+    TextView title = ctr(tv("حسابداری نورا", 24, 0xFFFFFFFF, true));
+    title.setPadding(0, dp(20), 0, 0);
+    root.addView(title);
+
+    TextView sub = ctr(tv("به حسابداری نورا خوش آمدید", 14, 0xFFCBD5E1, false));
+    sub.setPadding(0, dp(8), 0, dp(24));
+    root.addView(sub);
+
+    final EditText etName = field("نام مجموعه (اجباری)", false, "");
+    final EditText etPhone = field("شماره تماس (اختیاری)", true, "");
+    etPhone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(11)});
+    etPhone.setTag("ignore_grouping");
+
+    root.addView(labeled("نام مجموعه", etName), mp(12));
+    root.addView(labeled("شماره تماس", etPhone), mp(12));
+
+    root.addView(btn("ثبت و ورود", SAVE, new Runnable() {
+        public void run() {
+            String name = val(etName);
+            if (name.length() == 0) {
+                toast("نام مجموعه را وارد کنید");
+                return;
+            }
+            pf.edit()
+                    .putString("company", name)
+                    .putString("register_phone", val(etPhone))
+                    .putBoolean("tour_done", true)
+                    .apply();
+            isAuthenticated = true;
+            toast("به حسابداری نورا خوش آمدید");
+            initMain();
+        }    
+    }), mp(24));
+
+    sv.addView(root);
+    setContentView(sv);
+}
+
+void showLockScreen() {
+    ScrollView sv = new ScrollView(this);
+    LinearLayout lockBox = col();
+    lockBox.setBackgroundColor(0xFF0B1220);
+    lockBox.setGravity(Gravity.CENTER_HORIZONTAL);
+    lockBox.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    lockBox.setPadding(dp(20), dp(50), dp(20), dp(40));
+
+    IconView lockIc = new IconView(this, "lock", 0xFFFFFFFF);
+    lockBox.addView(lockIc, new LinearLayout.LayoutParams(dp(60), dp(60)));
+
+    final TextView tvPin = ctr(tv("رمز عبور را وارد کنید", 16, 0xFFFFFFFF, true));
+    tvPin.setGravity(Gravity.CENTER);
+    lockBox.addView(tvPin, mp(18));
+
+    final String pinCode = pf.getString("pin", "");
+    final int pinLen = Math.max(4, pinCode.length());
+    final LinearLayout dotsRow = row();
+    dotsRow.setGravity(Gravity.CENTER);
+    dotsRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    final TextView[] dots = new TextView[pinLen];
+    for (int i = 0; i < pinLen; i++) {
+        dots[i] = new TextView(this);
+        GradientDrawable dg = new GradientDrawable(); dg.setShape(GradientDrawable.OVAL);
+        dg.setColor(Color.TRANSPARENT); dg.setStroke(dp(2), 0xFF3B82F6);
+        dots[i].setBackground(dg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(15), dp(15)); dlp.setMargins(dp(9), 0, dp(9), 0);
+        dotsRow.addView(dots[i], dlp);
+    }
+    lockBox.addView(dotsRow, mp(18));
+
+    final StringBuilder pinInput = new StringBuilder();
+    final LinearLayout grid = col();
+    final String[] keys = {"1","2","3","4","5","6","7","8","9","","0","حذف"};
+
+    final Runnable refreshDots = new Runnable() {
+        public void run() {
+            for (int d = 0; d < dots.length; d++) {
+                GradientDrawable dg = new GradientDrawable(); dg.setShape(GradientDrawable.OVAL);
+                if (d < pinInput.length()) dg.setColor(0xFF3B82F6);
+                else { dg.setColor(Color.TRANSPARENT); dg.setStroke(dp(2), 0xFF3B82F6); }
+                dots[d].setBackground(dg);
+            }
+            tvPin.setText(pinInput.length() == 0 ? "رمز عبور را وارد کنید" : "");
+            tvPin.setGravity(Gravity.CENTER);
+        }
+    };
+
+    for (int i = 0; i < 12; i += 3) {
+        LinearLayout rowK = row(); rowK.setGravity(Gravity.CENTER);
+        for (int j = 0; j < 3; j++) {
+            final String k = keys[i + j];
+            TextView b = ctr(tv(k, k.length() > 2 ? 11 : 18, 0xFFFFFFFF, true)); b.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(k.length() == 0 ? Color.TRANSPARENT : 0xFF1E293B); b.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(68), dp(68)); lp.setMargins(dp(10), dp(10), dp(10), dp(10));
+            if (k.length() > 0) {
+                click(b, new Runnable() {
+                    public void run() {
+                        if (k.equals("حذف")) { if (pinInput.length() > 0) pinInput.deleteCharAt(pinInput.length() - 1); refreshDots.run(); }
+                        else {
+                            if (pinInput.length() < pinLen) { pinInput.append(k); refreshDots.run(); }
+                            if (pinInput.length() == pinLen) {
+                                if (pinInput.toString().equals(pinCode)) {
+                                    isAuthenticated = true;
+                                    pf.edit().putLong("last_bg", System.currentTimeMillis()).apply();
+                                    initMain();
+                                } else { toast("رمز اشتباه است"); pinInput.setLength(0); refreshDots.run(); }
+                            }
+                        }
+                    }
+                });
+            }
+            rowK.addView(b, lp);
+        }
+        grid.addView(rowK);
+    }
+    lockBox.addView(grid, mp(24));
+
+    boolean bioEnabled = pf.getBoolean("fingerprint_enabled", false);
+    if (bioEnabled) {
+        LinearLayout bioRow = row();
+        bioRow.setGravity(Gravity.CENTER);
+        TextView bioTv = ctr(tv("ورود با اثر انگشت", 13, 0xFF60A5FA, true));
+        bioTv.setPadding(dp(10), dp(8), dp(10), dp(8));
+        click(bioTv, new Runnable() { public void run() { tryBiometricAuth(); } });
+        bioRow.addView(bioTv);
+        lockBox.addView(bioRow, mp(16));
+        new Handler().postDelayed(new Runnable() { public void run() { tryBiometricAuth(); } }, 400);
+    }
+
+    sv.addView(lockBox);
+    setContentView(sv);
+}
+
+void tryBiometricAuth() {
+    try {
+        BiometricManager bm = BiometricManager.from(this);
+        int can = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+        if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+            toast("اثر انگشت روی این دستگاه در دسترس نیست");
+            return;
+        }
+        BiometricPrompt prompt = new BiometricPrompt(this,
+                ContextCompat.getMainExecutor(this),
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                        super.onAuthenticationSucceeded(result);
+                        isAuthenticated = true;
+                        pf.edit().putLong("last_bg", System.currentTimeMillis()).apply();
+                        initMain();
+                    }
+                    @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
+                        super.onAuthenticationError(errorCode, errString);
+                    }
+                });
+        BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                .setTitle("ورود با اثر انگشت")
+                .setSubtitle("برای ورود به حسابداری نورا اثر انگشت خود را قرار دهید")
+                .setNegativeButtonText("استفاده از رمز")
+                .build();
+        prompt.authenticate(info);
+    } catch (Exception e) {
+        toast("اثر انگشت در دسترس نیست");
+    }
+}int onbIndex = 0;
+
+void showOnboarding() {
+    onbIndex = 0;
+    LinearLayout root = col();
+    root.setBackgroundColor(0xFF0B1220);
+    root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    root.setGravity(Gravity.CENTER);
+    root.setPadding(dp(24), dp(50), dp(24), dp(40));
+
+    final LinearLayout contentBox = col();
+    contentBox.setGravity(Gravity.CENTER);
+
+    final FrameLayout iconHolder = new FrameLayout(this);
+    final IconView icon = new IconView(this, "chart", TEAL2);
+    FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(110), dp(110));
+    ilp.gravity = Gravity.CENTER;
+    iconHolder.addView(icon, ilp);
+    contentBox.addView(iconHolder, new LinearLayout.LayoutParams(MATCH, dp(160)));
+
+    final TextView title = ctr(tv("", 26, 0xFFFFFFFF, true));
+    title.setGravity(Gravity.CENTER);
+    contentBox.addView(title, mp(20));
+
+    final TextView sub = ctr(tv("", 15, 0xFFCBD5E1, false));
+    sub.setGravity(Gravity.CENTER);
+    contentBox.addView(sub, mp(12));
+
+    root.addView(contentBox, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+    final LinearLayout dots = row();
+    dots.setGravity(Gravity.CENTER);
+    dots.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    dots.setPadding(0, 0, 0, dp(30));
+    for (int i = 0; i < 4; i++) {
+        TextView d = new TextView(this);
+        GradientDrawable dg = new GradientDrawable();
+        dg.setShape(GradientDrawable.OVAL);
+        dg.setColor(i == 0 ? TEAL : 0xFF475569);
+        d.setBackground(dg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(9), dp(9));
+        dlp.setMargins(dp(5), 0, dp(5), 0);
+        dots.addView(d, dlp);
+    }
+    root.addView(dots);
+
+    final Button[] nextBtnRef = new Button[1];
+    nextBtnRef[0] = btn("بعدی", TEAL, new Runnable() {
+        public void run() {
+            if (onbIndex < 3) {
+                onbIndex++;
+                updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
+            } else {
+                pf.edit().putBoolean("onboarding_done", true).apply();
+                show("home");
+            }
+        }
+    });
+    root.addView(nextBtnRef[0], new LinearLayout.LayoutParams(MATCH, WRAP, 0f));
+
+    final float[] dx = {0};
+    root.setOnTouchListener(new View.OnTouchListener() {
+        public boolean onTouch(View v, MotionEvent e) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) { dx[0] = e.getX(); return true; }
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                float d = e.getX() - dx[0];
+                if (d < -80 && onbIndex < 3) {
+                    onbIndex++;
+                    updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
+                } else if (d > 80 && onbIndex > 0) {
+                    onbIndex--;
+                    updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], true);
+                }
+                return true;
+            }
+            return true;
+        }
+    });
+
+    setContentView(root);
+    updateOnboardingSlide(contentBox, iconHolder, icon, title, sub, dots, nextBtnRef[0], false);
+}
+
+void updateOnboardingSlide(final LinearLayout contentBox, final FrameLayout iconHolder, final IconView icon,
+                           final TextView title, final TextView sub, final LinearLayout dots, final Button nextBtn, boolean animate) {
+    final String[] icons = {"chart", "wallet", "archive", "lock"};
+    final String[] titles = {
+            "کیف پول و پرداخت آسان",
+            "پیگیری سریع تراکنش‌ها",
+            "مدیریت انبار و فروشگاه",
+            "امنیت و آرامش ذهن"
+    };
+    final String[] subs = {
+            "مدیریت هوشمند فروش، خرید، انبار و پرسنل در یک برنامه",
+            "وضعیت بدهی و طلب‌های خود را به‌سرعت مشاهده کنید",
+            "با حسابداری نورا همه‌چیز را در یک نگاه ببینید",
+            "با رمز عبور و اثر انگشت، اطلاعات مالی شما محفوظ است"
+    };
+
+    Runnable apply = new Runnable() {
+        public void run() {
+            icon.name = icons[onbIndex];
+            icon.invalidate();
+            title.setText(titles[onbIndex]);
+            sub.setText(subs[onbIndex]);
+            for (int i = 0; i < dots.getChildCount(); i++) {
+                GradientDrawable dg = new GradientDrawable();
+                dg.setShape(GradientDrawable.OVAL);
+                dg.setColor(i == onbIndex ? TEAL : 0xFF475569);
+                dots.getChildAt(i).setBackground(dg);
+            }
+            nextBtn.setText(onbIndex == 3 ? "شروع" : "بعدی");
+            iconHolder.setScaleX(0.4f);
+            iconHolder.setScaleY(0.4f);
+            iconHolder.animate().scaleX(1f).scaleY(1f).setDuration(450).start();
+            contentBox.setAlpha(0f);
+            contentBox.setTranslationX(dp(60));
+            contentBox.animate().alpha(1f).translationX(0f).setDuration(350).start();
+        }
+    };
+    if (animate) {
+        contentBox.animate().alpha(0f).translationX(-dp(60)).setDuration(200).withEndAction(apply).start();
+    } else {
+        apply.run();
+    }
+}
+
+int tabOf(String k) {
+    if (k.equals("home")) return 0;
+    if (k.equals("prod")) return 1;
+    if (k.equals("pl")) return 2;
+    if (k.equals("bank")) return 3;
+    if (k.equals("more")) return 4;
+    return -1;
+}
+
+void show(String key) {
+    int t = tabOf(key);
+    if (t >= 0) { tab = t; stack.clear(); }
+    stack.add(key);
+    logAction("ورود به بخش " + key);
+    render();
+}
+
+void back() {
+    if (stack.size() > 1) { stack.remove(stack.size() - 1); render(); }
+    else if (tab != 0) show("home");
+    else finish();
+}
+
+void render() {
+    if (navLb[0] == null) return;
+    for (int i = 0; i < 5; i++) {
+        if (navLb[i] == null) continue;
+        boolean on = i == tab;
+        navLb[i].setTextColor(on ? TEAL2 : 0xB3FFFFFF);
+        if (navIc[i] != null) navIc[i].setColor(on ? TEAL2 : 0xB3FFFFFF);
+        navItem[i].setBackground(on ? rd(0x1FFFFFFF, 18) : null);
+    }
+    if (stack.size() == 0) stack.add("home");
+    String k = stack.get(stack.size() - 1);
+    if (k.equals("home")) home();
+    else if (k.equals("inv")) inv();
+    else if (k.equals("invform")) invForm();
+    else if (k.equals("pay")) pay();
+    else if (k.equals("prod")) prod();
+    else if (k.equals("more")) more();
+    else if (k.equals("cust")) cust();
+    else if (k.equals("bank")) bank();
+    else if (k.equals("chq")) chqV2();
+    else if (k.equals("stmt")) stmt();
+    else if (k.equals("pl")) plV2();
+    else if (k.equals("ranking")) custRanking();
+    else if (k.equals("rasg")) rasg();
+    else if (k.equals("settings")) settings();
+    else if (k.equals("reminders")) reminders();
+    else if (k.equals("staff")) staff();
+    else if (k.equals("company")) company();
+    else if (k.equals("themes")) themes();
+    else if (k.equals("tasks")) showTasksList();
+    else if (k.equals("logs")) showLogsV2();
+}
+
+void open(String key) {
+    if (key.equals("sale") || key.equals("purchase") || key.equals("sale_return") || key.equals("purchase_return")) { invFilter = key; show("inv"); }
+    else if (key.equals("receive")) { payTab = "receive"; show("pay"); }
+    else if (key.equals("pay")) { payTab = "pay"; show("pay"); }
+    else if (key.equals("doc")) { payTab = "doc"; show("pay"); }
+    else if (key.equals("stock")) { prodTab = "prod"; show("prod"); }
+    else show(key);
+}@Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode == PICK_FILE_REQ && resultCode == RESULT_OK && data != null && data.getData() != null) {
+        pendingAttachUri = data.getData().toString();
+        if (pendingAttachTarget != null) pendingAttachTarget.setText("فایل انتخاب شد ✓");
+    }
+    if (requestCode == CONTACT_PICK_REQ && resultCode == RESULT_OK && data != null && data.getData() != null) {
+        try {
+            Uri contactUri = data.getData();
+            Cursor c = getContentResolver().query(contactUri, new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                String phoneNum = c.getString(0);
+                c.close();
+                if (pendingContactTarget != null && phoneNum != null) {
+                    pendingContactTarget.setText(fa(phoneNum.replaceAll("\\s", "")));
+                }
+            }
+        } catch (Exception e) { toast("خطا در خواندن مخاطب"); }
+    }
+    if (requestCode == BACKUP_FILE_REQ && resultCode == RESULT_OK && data != null && data.getData() != null) {
+        try {
+            java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            String json = bo.toString("UTF-8");
+            if (restoreBackupJson(json)) { toast("بکاپ با موفقیت بازگردانی شد"); render(); }
+            else toast("فایل بکاپ نامعتبر است");
+        } catch (Exception e) { toast("خطا در بازگردانی بکاپ"); }
+    }
+    if (requestCode == LOGO_FILE_REQ && resultCode == RESULT_OK && data != null && data.getData() != null) {
+        try {
+            java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+            File f = new File(getExternalFilesDir(null), "nora_logo.png");
+            FileOutputStream fos = new FileOutputStream(f);
+            byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+            in.close(); fos.close();
+            pf.edit().putString("logo_path", f.getAbsolutePath()).apply();
+            toast("لوگو ذخیره شد");
+            logAction("تعویض لوگوی مجموعه");
+            render();
+        } catch (Exception e) { toast("خطا در ذخیره لوگو"); }
+    }
+}
+
+EditText pendingContactTarget = null;
+
+void pickContact(final EditText target) {
+    try {
+        pendingContactTarget = target;
+        Intent i = new Intent(Intent.ACTION_PICK);
+        i.setType(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE);
+        startActivityForResult(i, CONTACT_PICK_REQ);
+    } catch (Exception e) { toast("امکان انتخاب مخاطب نیست"); }
+}
+
+void logAction(String descr) {
+    try {
+        ContentValues cv = new ContentValues();
+        cv.put("ts", today() + " " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
+        cv.put("kind", "action");
+        cv.put("descr", descr);
+        cv.put("extra", "");
+        db.insert("logs", null, cv);
+    } catch (Exception ignored) {}
+}
+
+TextView tv(String s, int sp, int color, boolean bold) {
+    TextView t = new TextView(this);
+    t.setText(s == null ? "" : s);
+    t.setTextSize(sp);
+    t.setTextColor(color);
+    t.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+    if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+    return t;
+}
+
+TextView ctr(TextView t) { t.setGravity(Gravity.CENTER); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); return t; }
+void click(View v, final Runnable r) { v.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { r.run(); } }); }
+// (توست شیشه‌ای در بخش ۲ جایگزین شد)
+LinearLayout col() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+LinearLayout row() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
+LinearLayout.LayoutParams mp(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(MATCH, WRAP); p.topMargin = dp(top); return p; }
+LinearLayout.LayoutParams wt(float w, int l, int t, int r, int b) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, WRAP, w); p.setMargins(dp(l), dp(t), dp(r), dp(b)); return p; }
+
+void showSnack(String msg) {
+    final TextView sn = ctr(tv(msg, 13, 0xFFFFFFFF, true));
+    sn.setBackground(rd(0xFFDC2626, 14));
+    sn.setPadding(dp(16), dp(10), dp(16), dp(10));
+    sn.setElevation(dp(10));
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(MATCH, WRAP);
+    lp.setMargins(dp(16), dp(60), dp(16), dp(10));
+    lp.gravity = Gravity.TOP;
+    if (content != null) {
+        content.addView(sn, lp);
+        sn.setAlpha(0f);
+        sn.animate().alpha(1f).setDuration(200).withEndAction(new Runnable() {
+            public void run() {
+                new Handler().postDelayed(new Runnable() {
+                    public void run() {
+                        sn.animate().alpha(0f).setDuration(300).withEndAction(new Runnable() {
+                            public void run() {
+                                if (sn.getParent() != null) ((ViewGroup) sn.getParent()).removeView(sn);
+                            }
+                        }).start();
+                    }
+                }, 2000);
+            }
+        }).start();
+    } else {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+}
+
+Button btn(String t, int color, Runnable r) {
+    Button b = new Button(this);
+    b.setText(t); b.setTextColor(0xFFFFFFFF); b.setTextSize(14);
+    b.setAllCaps(false); b.setTypeface(Typeface.DEFAULT_BOLD);
+    b.setBackground(rd(color, 14));
+    b.setPadding(dp(14), dp(10), dp(14), dp(10));
+    click(b, r);
+    return b;
+}
+
+EditText field(String hint, boolean numeric, String val) {
+    EditText e = new EditText(this);
+    e.setHint(hint); e.setText(val == null ? "" : val); e.setTextSize(14); e.setSingleLine(true);
+    e.setHintTextColor(MUTED); e.setTextColor(TEXT);
+    e.setBackground(rd(FIELD_BG, 12, LINE));
+    e.setPadding(dp(12), dp(10), dp(12), dp(10));
+    e.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    e.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    e.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+    if (numeric) e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+    return e;
+}
+
+EditText dateField(String hint, String val) {
+    EditText e = field(hint, false, val);
+    e.setFocusable(false);
+    final EditText target = e;
+    e.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showDatePicker(target); } });
+    return e;
+}LinearLayout labeled(String label, View v) {
+    LinearLayout c = col();
+    TextView l = tv(label, 12, MUTED, true);
+    l.setPadding(dp(2), 0, dp(2), dp(4));
+    c.addView(l);
+    c.addView(v, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+    boolean isAmountLabel = label.contains("مبلغ") || label.contains("ریال")
+            || label.contains("بدهکار") || label.contains("بستانکار")
+            || label.contains("هزینه") || label.contains("حقوق")
+            || label.contains("قیمت فروش") || label.contains("قیمت خرید")
+            || label.contains("مانده بدهکاری") || label.contains("مانده بستانکاری")
+            || label.contains("فی (ریال)") || label.contains("قیمت (ریال)")
+            || label.contains("میزان حساب اول دوره") || label.contains("موجودی اولیه");
+
+    if (v instanceof EditText && !"ignore_grouping".equals(v.getTag())) {
+        EditText et = (EditText) v;
+        if (isAmountLabel) {
+            attachNumberGrouping(et);
+        }
+    }
+
+    if (v instanceof EditText && isAmountLabel && !"ignore_grouping".equals(v.getTag())) {
+        final EditText et = (EditText) v;
+        final TextView amountWords = tv("", 12, TEAL, true);
+        amountWords.setPadding(dp(4), dp(4), dp(4), dp(2));
+        amountWords.setVisibility(View.GONE);
+        c.addView(amountWords, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        et.addTextChangedListener(new TextWatcher() {
+            Handler h = new Handler();
+            Runnable typeRunnable;
+            String lastText = "";
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            public void afterTextChanged(Editable editable) {
+                String raw = editable.toString().trim();
+                if (raw.length() == 0) { amountWords.setVisibility(View.GONE); amountWords.setText(""); lastText = ""; return; }
+                double val = parseD(raw);
+                if (val == 0) { amountWords.setVisibility(View.GONE); return; }
+                final String words = numberToWords(val);
+                if (words.equals(lastText)) return;
+                lastText = words;
+                if (typeRunnable != null) h.removeCallbacks(typeRunnable);
+                amountWords.setVisibility(View.VISIBLE);
+                amountWords.setText("");
+                final int[] idx = {0};
+                typeRunnable = new Runnable() {
+                    public void run() {
+                        if (idx[0] <= words.length()) {
+                            amountWords.setText(words.substring(0, idx[0]));
+                            idx[0]++;
+                            h.postDelayed(this, 18);
+                        }
+                    }
+                };
+                h.post(typeRunnable);
+            }
+        });
+    }
+    return c;
+}
+
+LinearLayout row2(View a, View b) {
+    LinearLayout r = new LinearLayout(this);
+    r.setOrientation(LinearLayout.HORIZONTAL);
+    r.addView(a, wt(1, 0, 0, 4, 0));
+    r.addView(b, wt(1, 4, 0, 0, 0));
+    return r;
+}
+
+LinearLayout switchRow(String title, String sub, boolean checked, final Runnable onToggle) {
+    LinearLayout r = row();
+    r.setPadding(dp(6), dp(8), dp(6), dp(8));
+    LinearLayout texts = col();
+    texts.addView(tv(title, 13, TEXT, true));
+    if (sub != null && sub.length() > 0) texts.addView(tv(sub, 11, MUTED, false), mp(2));
+    r.addView(texts, new LinearLayout.LayoutParams(0, WRAP, 1f));
+    final ToggleSwitch sw = new ToggleSwitch(this, checked);
+    sw.setOnChange(onToggle);
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(48), dp(26));
+    slp.setMargins(dp(8), 0, dp(4), 0);
+    r.addView(sw, slp);
+    return r;
+}
+
+ArrayAdapter<String> themeAdapter(ArrayList<String> list) {
+    return new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, list) {
+        @Override public View getView(int position, View convertView, ViewGroup parent) {
+            LinearLayout row = new LinearLayout(MainActivity.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            row.setPadding(dp(10), dp(8), dp(8), dp(8));
+            TextView t = new TextView(MainActivity.this);
+            t.setText(getItem(position)); t.setTextColor(TEXT); t.setTextSize(13); t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, WRAP, 1f));
+            IconView chev = new IconView(MainActivity.this, "chev_down", MUTED);
+            row.addView(t);
+            row.addView(chev, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            return row;
+        }
+        @Override public View getDropDownView(int position, View convertView, ViewGroup parent) {
+            TextView t = new TextView(MainActivity.this);
+            t.setText(getItem(position)); t.setTextColor(TEXT); t.setTextSize(13);
+            t.setBackgroundColor(CARD_BG); t.setPadding(dp(14), dp(12), dp(14), dp(12));
+            t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            return t;
+        }
+    };
+}
+
+Spinner styledSpinner(ArrayList<String> list, int selectedIndex) {
+    Spinner s = new Spinner(this);
+    s.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    s.setBackground(rd(FIELD_BG, 12, LINE));
+    s.setPadding(dp(4), 0, dp(4), 0);
+    s.setAdapter(themeAdapter(list));
+    if (selectedIndex >= 0 && selectedIndex < list.size()) s.setSelection(selectedIndex);
+    return s;
+}
+
+ArrayList<String> toList(String... arr) {
+    ArrayList<String> l = new ArrayList<String>();
+    for (String s : arr) l.add(s);
+    return l;
+}
+
+class Opts {
+    ArrayList<String> ids = new ArrayList<String>(), names = new ArrayList<String>(), ex = new ArrayList<String>();
+    Opts(String id, String name) { add(id, name, ""); }
+    void add(String i, String n, String e) { ids.add(i); names.add(n); ex.add(e); }
+    void add(String i, String n) { add(i, n, ""); }
+    Spinner spin(String sel) { int idx = ids.indexOf(sel); return styledSpinner(names, idx); }
+    String get(Spinner s) { int i = s.getSelectedItemPosition(); return (i >= 0 && i < ids.size()) ? ids.get(i) : "0"; }
+}// ---------- دیتابیس و محاسبات ----------
+ArrayList<String[]> rows(String sql, String... a) {
+    ArrayList<String[]> r = new ArrayList<String[]>();
+    Cursor c = db.rawQuery(sql, a);
+    while (c.moveToNext()) {
+        String[] x = new String[c.getColumnCount()];
+        for (int i = 0; i < x.length; i++) { String s = c.getString(i); x[i] = s == null ? "" : s; }
+        r.add(x);
+    }
+    c.close();
+    return r;
+}
+
+double num(String sql, String... a) {
+    Cursor c = db.rawQuery(sql, a);
+    double r = 0; if (c.moveToFirst()) r = c.getDouble(0);
+    c.close(); return r;
+}
+
+void exec(String sql, Object... a) { db.execSQL(sql, a); }
+
+String normalize(String s) {
+    if (s == null) return "";
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < s.length(); i++) {
+        char c = s.charAt(i);
+        if (c >= '۰' && c <= '۹') c = (char) ('0' + (c - '۰'));
+        else if (c >= '٠' && c <= '٩') c = (char) ('0' + (c - '٠'));
+        else if (c == '٬' || c == '،') c = ',';
+        b.append(c);
+    }
+    return b.toString();
+}
+
+double parseD(String s) { try { return Double.parseDouble(normalize(s).trim().replace(",", "")); } catch (Exception e) { return 0; } }
+
+String fa(String s) {
+    if (s == null) return "";
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < s.length(); i++) {
+        char c = s.charAt(i);
+        if (c >= '0' && c <= '9') b.append((char) ('۰' + (c - '0')));
+        else if (c == ',') b.append('٬');
+        else b.append(c);
+    }
+    return b.toString();
+}
+
+String money(double d) { return fa(df.format(Math.round(d))); }
+
+String numStr(double d) {
+    if (d == 0) return "";
+    if (d == (long) d) return String.valueOf((long) d);
+    return new java.math.BigDecimal(d).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+}
+
+String qtyStr(double d) { String s = numStr(d); return s.length() == 0 ? "0" : s; }
+String val(EditText e) { return e.getText().toString().trim(); }
+
+void attachNumberGrouping(final EditText edit) {
+    edit.addTextChangedListener(new TextWatcher() {
+        boolean changing = false;
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+        public void onTextChanged(CharSequence s, int start, int before, int count) { }
+        public void afterTextChanged(Editable editable) {
+            if (changing) return;
+            if ("ignore_grouping".equals(edit.getTag())) return;
+            String old = editable.toString();
+            String formatted = groupedNumber(old);
+            if (!formatted.equals(old)) {
+                changing = true;
+                int cursor = edit.getSelectionStart(); if (cursor < 0) cursor = old.length();
+                edit.setText(formatted);
+                int newCursor = Math.min(formatted.length(), Math.max(0, cursor + (formatted.length() - old.length())));
+                edit.setSelection(newCursor);
+                changing = false;
+            }
+        }
+    });
+}
+
+String groupedNumber(String value) {
+    String s = normalize(value).replace(",", "").trim();
+    if (s.length() == 0) return "";
+    boolean negative = s.startsWith("-");
+    if (negative) s = s.substring(1);
+    int dot = s.indexOf(".");
+    String integer = dot >= 0 ? s.substring(0, dot) : s;
+    String decimal = dot >= 0 ? s.substring(dot) : "";
+    StringBuilder result = new StringBuilder();
+    for (int i = 0; i < integer.length(); i++) {
+        char c = integer.charAt(i);
+        if (c < '0' || c > '9') continue;
+        if (result.length() > 0 && (integer.length() - i) % 3 == 0) result.append(",");
+        result.append(c);
+    }
+    if (negative) result.insert(0, "-");
+    return result.toString() + decimal;
+}String today() {
+    Calendar c = Calendar.getInstance();
+    int gy = c.get(Calendar.YEAR), gm = c.get(Calendar.MONTH) + 1, gd = c.get(Calendar.DAY_OF_MONTH);
+    int[] gdm = {0,31,59,90,120,151,181,212,243,273,304,334};
+    int gy2 = gm > 2 ? gy + 1 : gy;
+    int days = 355666 + 365 * gy + (gy2 + 3) / 4 - (gy2 + 99) / 100 + (gy2 + 399) / 400 + gd + gdm[gm - 1];
+    int jy = -1595 + 33 * (days / 12053);
+    days %= 12053; jy += 4 * (days / 1461); days %= 1461;
+    if (days > 365) { jy += (days - 1) / 365; days = (days - 1) % 365; }
+    int jm, jd;
+    if (days < 186) { jm = 1 + days / 31; jd = 1 + days % 31; } else { jm = 7 + (days - 186) / 30; jd = 1 + (days - 186) % 30; }
+    return String.format(Locale.US, "%04d/%02d/%02d", jy, jm, jd);
+}
+
+int dayNum(String d) {
+    try {
+        String[] p = normalize(d).trim().split("/");
+        return Integer.parseInt(p[0].trim()) * 372 + (Integer.parseInt(p[1].trim()) - 1) * 31 + Integer.parseInt(p[2].trim());
+    } catch (Exception e) { return 0; }
+}
+
+String dayStr(int n) {
+    int y = n / 372, r = n % 372;
+    return String.format(Locale.US, "%04d/%02d/%02d", y, r / 31 + 1, r % 31 + 1);
+}
+
+String typeName(String t) {
+    if (t.equals("sale")) return "فروش";
+    if (t.equals("purchase")) return "خرید";
+    if (t.equals("sale_return")) return "برگشت از فروش";
+    return "برگشت از خرید";
+}
+
+String statusName(String s) {
+    if (s.equals("1")) return "وصول شده";
+    if (s.equals("2")) return "خرج شده";
+    if (s.equals("3")) return "برگشتی";
+    return "در جریان";
+}
+
+double invT(String type, String party) {
+    if (party == null) return num("SELECT COALESCE(SUM(total),0) FROM inv WHERE type=?", type);
+    return num("SELECT COALESCE(SUM(total),0) FROM inv WHERE type=? AND party=?", type, party);
+}
+double payT(String type, String party) { return num("SELECT COALESCE(SUM(amount),0) FROM pay WHERE type=? AND party=? AND status<>3", type, party); }

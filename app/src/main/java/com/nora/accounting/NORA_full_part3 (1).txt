@@ -1,0 +1,1626 @@
+                exec("UPDATE pay SET status=1 WHERE id=?", id);
+                exec("UPDATE cheques SET status=1, cleared_date=?, cleared_note=? WHERE pay_id=?", today(), "وصول شد", id);
+                dd[0].dismiss(); render();
+            }
+        }), mp(12));
+        b.addView(btn("ثبت چک برگشتی", RED, new Runnable() {
+            public void run() {
+                exec("UPDATE pay SET status=3 WHERE id=?", id);
+                exec("UPDATE cheques SET status=3 WHERE pay_id=?", id);
+                dd[0].dismiss(); render();
+            }
+        }), mp(7));
+    }
+
+    if (r[4].equals("cheque") && r[7].equals("3")) {
+        b.addView(btn("روزشمار وصول بعد از برگشت", NAVY2, new Runnable() {
+            public void run() {
+                LinearLayout db = col();
+                final EditText daysTxt = field("چند روز بعد وصول شد؟", true, "1");
+                db.addView(labeled("تعداد روز", daysTxt), mp(8));
+                final Dialog dd2 = sheet("روزشمار وصول", db);
+                db.addView(btn("ثبت", SAVE, new Runnable() {
+                    public void run() {
+                        int days = (int) parseD(val(daysTxt));
+                        String note = "بعد از " + fa(String.valueOf(Math.max(1, days))) + " روز وصول شد";
+                        exec("UPDATE pay SET status=1 WHERE id=?", id);
+                        exec("UPDATE cheques SET status=1, cleared_date=?, cleared_note=? WHERE pay_id=?", today(), note, id);
+                        dd2.dismiss();
+                        dd[0].dismiss();
+                        render();
+                    }
+                }), mp(12));
+            }
+        }), mp(10));
+    }
+
+    b.addView(btn("حذف", RED, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            confirm("این مورد حذف شود؟", new Runnable() {
+                public void run() {
+                    logAction("حذف تراکنش " + id);
+                    exec("DELETE FROM cheques WHERE pay_id=?", id);
+                    exec("DELETE FROM pay WHERE id=?", id);
+                    render();
+                }
+            });
+        }
+    }), mp(12));
+    dd[0] = sheet("جزئیات", b);
+}
+
+void newDoc() {
+    LinearLayout b = col();
+    final EditText date = dateField("تاریخ", fa(today()));
+    final EditText desc = field("شرح هزینه یا سند", false, "");
+    final EditText debit = field("بدهکار / هزینه (ریال)", true, "");
+    final EditText credit = field("بستانکار (ریال)", true, "");
+    final Opts po = partyOpts("بدون طرف حساب");
+    final Spinner party = po.spin("0");
+
+    final ArrayList<String> cats = toList("اجاره", "حقوق", "حمل‌ونقل", "تبلیغات", "خرید ملزومات", "سایر");
+    final Spinner spCat = styledSpinner(cats, 5);
+
+    b.addView(labeled("تاریخ", date), mp(8));
+    b.addView(labeled("شرح", desc), mp(8));
+    b.addView(labeled("طرف حساب", party), mp(8));
+    b.addView(row2(labeled("بدهکار", debit), labeled("بستانکار", credit)), mp(8));
+    b.addView(labeled("دسته‌بندی", spCat), mp(8));
+
+    final Dialog d = sheet("ثبت سند", b);
+    b.addView(btn("ذخیره سند", SAVE, new Runnable() {
+        public void run() {
+            if (val(desc).length() == 0) { toast("شرح سند را وارد کنید"); return; }
+            ContentValues cv = new ContentValues();
+            cv.put("kind", "expense");
+            cv.put("date", normalize(val(date)));
+            cv.put("party", parseD(po.get(party)));
+            cv.put("descr", val(desc));
+            cv.put("debit", parseD(val(debit)));
+            cv.put("credit", parseD(val(credit)));
+            cv.put("category", spCat.getSelectedItem().toString());
+            db.insert("doc", null, cv);
+            d.dismiss();
+            render();
+        }
+    }), mp(12));
+}void prod() {
+    LinearLayout b = begin("کالا و انبار", false);
+    b.addView(chipRow(new String[]{"کالاها", "موجودی انبار", "تعریف انبار"}, new String[]{"prod", "stock", "wh"}, prodTab, 2));
+    b.addView(btn("اشتراک‌گذاری لیست قیمت (کالا / خدمات)", NAVY2, new Runnable() {
+        public void run() { sharePriceListMenu(); }
+    }), mp(10));
+
+    if (prodTab.equals("wh")) {
+        ArrayList<String[]> whs = rows("SELECT id,name FROM warehouse ORDER BY name");
+        if (whs.size() == 0) b.addView(empty("انباری تعریف نشده است"));
+        for (final String[] r : whs) {
+            int count = (int) num("SELECT COUNT(*) FROM product WHERE warehouse_id=?", r[0]);
+            b.addView(itemCard(r[1], "تعداد کالاها: " + fa(String.valueOf(count)), "‹", BLUE, new Runnable() {
+                public void run() { warehouseDetail(r[0], r[1]); }
+            }), mp(7));
+        }
+        bottomBar("تعداد انبارها", whs.size(), BLUE, 0xFFDBEAFE, new Runnable() {
+            public void run() {
+                LinearLayout bb = col();
+                final EditText name = field("نام انبار", false, "");
+                bb.addView(labeled("نام انبار", name), mp(8));
+                final Dialog d = sheet("افزودن انبار", bb);
+                bb.addView(btn("ذخیره", SAVE, new Runnable() {
+                    public void run() {
+                        if (val(name).length() == 0) return;
+                        ContentValues cv = new ContentValues();
+                        cv.put("name", val(name));
+                        db.insert("warehouse", null, cv);
+                        d.dismiss();
+                        render();
+                    }
+                }), mp(12));
+            }
+        });
+        end();
+        return;
+    }
+
+    ArrayList<String[]> list = rows("SELECT id,code,name,unit,price,buy_price,stock0,kind FROM product ORDER BY name");
+    if (list.size() == 0) b.addView(empty("کالایی ثبت نشده است"));
+    for (final String[] r : list) {
+        double q = productStock(r[0]);
+        String kindStr = r[7].equals("1") ? "خدمات" : "کالا";
+        if (prodTab.equals("stock") && r[7].equals("1")) continue;
+        if (prodTab.equals("stock")) {
+            b.addView(itemCard(r[2], "کد: " + r[1] + " | واحد: " + r[3], fa(qtyStr(q)), q <= 0 ? RED : GREEN, new Runnable() {
+                public void run() { productDetail(r[0]); }
+            }), mp(7));
+        } else {
+            b.addView(itemCard(r[2], kindStr + " | کد: " + r[1] + " | " + r[3] + " | فروش: " + money(parseD(r[4])) + " | خرید: " + money(parseD(r[5])), "موجودی: " + fa(qtyStr(q)), BLUE, new Runnable() {
+                public void run() { productDetail(r[0]); }
+            }), mp(7));
+        }
+    }
+    bottomBar("تعداد کالاها", list.size(), BLUE, 0xFFDBEAFE, new Runnable() { public void run() { newProduct(); } });
+    end();
+}
+
+void warehouseDetail(final String id, String name) {
+    LinearLayout b = col();
+    b.addView(tv("انبار: " + name, 16, TEXT, true), mp(6));
+    ArrayList<String[]> prods = rows("SELECT id,name,unit,stock0 FROM product WHERE warehouse_id=?", id);
+    if (prods.size() == 0) b.addView(empty("کالایی در این انبار نیست"));
+    for (String[] p : prods) {
+        b.addView(itemCard(p[1], "واحد: " + p[2], fa(qtyStr(productStock(p[0]))) + " " + p[2], BLUE, null), mp(6));
+    }
+    final Dialog[] dd = new Dialog[1];
+    b.addView(btn("تغییر نام انبار", NAVY2, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            LinearLayout eb = col();
+            final EditText nn = field("نام جدید انبار", false, name);
+            eb.addView(labeled("نام جدید", nn), mp(8));
+            final Dialog ed = sheet("تغییر نام انبار", eb);
+            eb.addView(btn("ذخیره", SAVE, new Runnable() {
+                public void run() {
+                    if (val(nn).length() > 0) exec("UPDATE warehouse SET name=? WHERE id=?", val(nn), id);
+                    ed.dismiss();
+                    render();
+                }
+            }), mp(12));
+        }
+    }), mp(14));
+    b.addView(btn("حذف انبار", RED, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            confirm("حذف شود؟", new Runnable() { public void run() { exec("DELETE FROM warehouse WHERE id=?", id); render(); } });
+        }
+    }), mp(8));
+    dd[0] = sheet("جزئیات انبار", b);
+}
+
+void newProduct() {
+    ArrayList<String[]> whs = rows("SELECT id,name FROM warehouse ORDER BY name");
+    if (whs.size() == 0) {
+        showSnack("خطا: اول باید یک انبار تعریف کنید");
+        return;
+    }
+
+    LinearLayout b = col();
+    final EditText code = field("کد کالا", false, "");
+    final EditText name = field("نام کالا / خدمات", false, "");
+    final EditText stock0 = field("موجودی اولیه", true, "");
+    final EditText price = field("قیمت فروش (ریال)", true, "");
+    final EditText buyPrice = field("قیمت خرید (ریال)", true, "");
+    stock0.setTag("ignore_grouping");
+
+    final boolean[] isService = {false};
+    final Opts uo = new Opts("0", "انتخاب واحد");
+    for (String[] r : rows("SELECT name FROM unit")) uo.add(r[0], r[0]);
+    final Spinner spUnit = uo.spin("0");
+
+    final Opts wo = new Opts("0", "انتخاب انبار");
+    for (String[] r : whs) wo.add(r[0], r[1]);
+    final Spinner spWh = wo.spin("0");
+    final LinearLayout whLayout = labeled("انبار مربوطه", spWh);
+    final LinearLayout stockLayout = labeled("موجودی اولیه", stock0);
+
+    final LinearLayout svcRow = switchRow("خدمات است (بدون موجودی)", "اگر فعال باشد، موجودی و انبار نمایش داده نمی‌شود", false,
+            new Runnable() {
+                public void run() {
+                    isService[0] = !isService[0];
+                    whLayout.setVisibility(isService[0] ? View.GONE : View.VISIBLE);
+                    stockLayout.setVisibility(isService[0] ? View.GONE : View.VISIBLE);
+                }
+            });
+
+    b.addView(labeled("کد", code), mp(8));
+    b.addView(labeled("نام", name), mp(8));
+    b.addView(svcRow, mp(6));
+    b.addView(labeled("واحد", spUnit), mp(8));
+    b.addView(whLayout, mp(8));
+    b.addView(row2(stockLayout, labeled("قیمت فروش (ریال)", price)), mp(8));
+    b.addView(labeled("قیمت خرید (ریال)", buyPrice), mp(8));
+    b.addView(ctr(tv("۰ = نامحدود", 10, MUTED, false)), mp(2));
+
+    final Dialog d = sheet("افزودن کالا / خدمات", b);
+    b.addView(btn("ذخیره", SAVE, new Runnable() {
+        public void run() {
+            if (val(name).length() == 0) { toast("نام را وارد کنید"); return; }
+            if (uo.get(spUnit).equals("0")) { toast("واحد را انتخاب کنید"); return; }
+
+            String newCode = val(code);
+            if (newCode.length() > 0) {
+                double dup = num("SELECT COUNT(*) FROM product WHERE code=?", newCode);
+                if (dup > 0) { showSnack("خطا: این کد کالا قبلاً ثبت شده است"); return; }
+            }
+
+            ContentValues cv = new ContentValues();
+            cv.put("code", newCode);
+            cv.put("name", val(name));
+            cv.put("kind", isService[0] ? 1 : 0);
+            cv.put("unit", uo.get(spUnit));
+            cv.put("stock0", isService[0] ? 0 : parseD(val(stock0)));
+            cv.put("price", parseD(val(price)));
+            cv.put("buy_price", parseD(val(buyPrice)));
+            cv.put("warehouse_id", isService[0] ? 0 : parseD(wo.get(spWh)));
+            db.insert("product", null, cv);
+            d.dismiss();
+            render();
+        }
+    }), mp(12));
+}
+
+void productDetail(final String id) {
+    ArrayList<String[]> a = rows("SELECT code,name,unit,price,buy_price,stock0,kind FROM product WHERE id=?", id);
+    if (a.size() == 0) return;
+    final String[] r = a.get(0);
+    LinearLayout b = col();
+    b.addView(tv("نام: " + r[1], 15, TEXT, true));
+    b.addView(tv("نوع: " + (r[6].equals("1") ? "خدمات" : "کالا"), 13, MUTED, false), mp(5));
+    b.addView(tv("کد: " + r[0] + " | واحد: " + r[2], 13, MUTED, false), mp(5));
+    if (r[6].equals("0")) b.addView(tv("موجودی: " + fa(qtyStr(productStock(id))) + " " + r[2], 14, GREEN, true), mp(5));
+    b.addView(tv("قیمت فروش: " + money(parseD(r[3])) + " ریال", 14, TEXT, true), mp(5));
+    b.addView(tv("قیمت خرید: " + money(parseD(r[4])) + " ریال", 14, TEXT, true), mp(5));
+
+    b.addView(btn("اشتراک لیست قیمت", NAVY2, new Runnable() {
+        public void run() { sharePriceList(r[6].equals("1") ? 1 : 0); }
+    }), mp(10));
+
+    final Dialog[] dd = new Dialog[1];
+    b.addView(btn("حذف", RED, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            confirm("حذف شود؟", new Runnable() { public void run() { exec("DELETE FROM product WHERE id=?", id); render(); } });
+        }
+    }), mp(12));
+    dd[0] = sheet("مشخصات", b);
+}
+
+void sharePriceListMenu() {
+    LinearLayout mb = col();
+    final Dialog md = sheet("اشتراک‌گذاری لیست قیمت", mb);
+    mb.addView(btn("اشتراک‌گذاری کالا", SAVE, new Runnable() { public void run() { md.dismiss(); sharePriceList(0); } }), mp(8));
+    mb.addView(btn("اشتراک‌گذاری خدمات", NAVY2, new Runnable() { public void run() { md.dismiss(); sharePriceList(1); } }), mp(8));
+}
+
+void sharePriceList(final int kind) {
+    LinearLayout mb = col();
+    final Dialog md = sheet("ارسال لیست قیمت " + (kind == 0 ? "کالاها" : "خدمات"), mb);
+    mb.addView(btn("PDF", SAVE, new Runnable() {
+        public void run() { md.dismiss(); printPdf(kind == 0 ? "لیست قیمت کالاها" : "لیست قیمت خدمات", priceListLines(kind)); }
+    }), mp(8));
+    mb.addView(btn("متن (واتساپ / تلگرام)", NAVY2, new Runnable() {
+        public void run() {
+            md.dismiss();
+            StringBuilder sb = new StringBuilder();
+            sb.append("لیست قیمت ").append(kind == 0 ? "کالاها" : "خدمات").append("\n");
+            for (String[] r : rows("SELECT name,price FROM product WHERE kind=? ORDER BY name", String.valueOf(kind))) {
+                sb.append("• ").append(r[0]).append(" : ").append(money(parseD(r[1]))).append(" ریال\n");
+            }
+            Intent sendIntent = new Intent();
+            sendIntent.setAction(Intent.ACTION_SEND);
+            sendIntent.putExtra(Intent.EXTRA_TEXT, sb.toString());
+            sendIntent.setType("text/plain");
+            startActivity(Intent.createChooser(sendIntent, "ارسال لیست قیمت"));
+        }
+    }), mp(8));
+}
+
+ArrayList<String> priceListLines(int kind) {
+    ArrayList<String> out = new ArrayList<String>();
+    out.add("*** " + pf.getString("company", "حسابداری نورا") + " ***");
+    out.add(kind == 0 ? "لیست قیمت کالاها" : "لیست قیمت خدمات");
+    out.add("تاریخ: " + today());
+    out.add("--------------------------------------------------");
+    out.add("ردیف | نام | واحد | قیمت (ریال)");
+    out.add("--------------------------------------------------");
+    int idx = 1;
+    for (String[] r : rows("SELECT name,unit,price FROM product WHERE kind=? ORDER BY name", String.valueOf(kind))) {
+        out.add(idx + " | " + r[0] + " | " + r[1] + " | " + money(parseD(r[2])));
+        idx++;
+    }
+    out.add("--------------------------------------------------");
+    out.add("حسابداری نورا | NORA ACCOUNTING");
+    return out;
+}void cust() {
+    LinearLayout b = begin("مشتریان", false);
+    b.addView(chipRow(new String[]{"همه", "بدهکاران", "بستانکاران"}, new String[]{"all", "debit", "credit"}, custFilter, 3));
+    ArrayList<String[]> list = rows("SELECT id,name,phone FROM party ORDER BY name");
+    int count = 0;
+    for (final String[] r : list) {
+        double bal = balance(r[0]);
+        if (custFilter.equals("debit") && bal <= 0) continue;
+        if (custFilter.equals("credit") && bal >= 0) continue;
+        count++;
+        String balLabel = (bal == 0) ? " تسویه" : (bal > 0 ? " بدهکار" : " بستانکار");
+        int balColor = (bal == 0) ? MUTED : (bal > 0 ? RED : GREEN);
+        b.addView(itemCard(r[1], r[2].length() == 0 ? "بدون شماره تماس" : fa(r[2]),
+                money(Math.abs(bal)) + balLabel, balColor, new Runnable() {
+                    public void run() { partyDetail(r[0]); }
+                }), mp(7));
+    }
+    if (count == 0) b.addView(empty("طرف حسابی یافت نشد"));
+    bottomBar("تعداد طرف حساب‌ها", count, BLUE, 0xFFDBEAFE, new Runnable() { public void run() { newParty(); } });
+    end();
+}
+
+void newParty() {
+    LinearLayout b = col();
+    final EditText name = field("نام (ضروری)", false, "");
+    final EditText phone = field("تلفن", true, "");
+    phone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(11)});
+    phone.setTag("ignore_grouping");
+    final EditText email = field("ایمیل", false, "");
+    final EditText addr = field("آدرس", false, "");
+    final EditText debit = field("میزان حساب اول دوره", true, "");
+    final EditText dueDate = dateField("تاریخ سررسید بدهی", fa(today()));
+
+    final boolean[] isDebit = {true};
+    final boolean[] hasInit = {false};
+
+    final LinearLayout initBox = col();
+    final LinearLayout debtRow = row();
+    final TextView bDebt = chip("بدهکار", true, null);
+    final TextView bCred = chip("بستانکار", false, null);
+    click(bDebt, new Runnable() { public void run() { isDebit[0] = true; bDebt.setBackground(rd(TEAL, 20, TEAL)); bCred.setBackground(rd(CARD_BG, 20, LINE)); bDebt.setTextColor(0xFFFFFFFF); bCred.setTextColor(TEXT); } });
+    click(bCred, new Runnable() { public void run() { isDebit[0] = false; bCred.setBackground(rd(TEAL, 20, TEAL)); bDebt.setBackground(rd(CARD_BG, 20, LINE)); bCred.setTextColor(0xFFFFFFFF); bDebt.setTextColor(TEXT); } });
+    debtRow.addView(bDebt, wt(1, 0, 0, 4, 0));
+    debtRow.addView(bCred, wt(1, 4, 0, 0, 0));
+    initBox.addView(labeled("میزان حساب اول دوره", debit), mp(6));
+    initBox.addView(debtRow, mp(8));
+    initBox.addView(labeled("تاریخ سررسید بدهی", dueDate), mp(8));
+    initBox.setVisibility(View.GONE);
+
+    LinearLayout phoneRow = row();
+    phoneRow.addView(phone, new LinearLayout.LayoutParams(0, WRAP, 1f));
+    IconView contactIc = new IconView(this, "contact", BLUE);
+    click(contactIc, new Runnable() { public void run() { pickContact(phone); } });
+    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+    cLp.setMargins(dp(8), 0, 0, 0);
+    phoneRow.addView(contactIc, cLp);
+
+    b.addView(labeled("نام", name), mp(8));
+    b.addView(labeled("تلفن", phoneRow), mp(8));
+    b.addView(labeled("ایمیل", email), mp(8));
+    b.addView(labeled("آدرس", addr), mp(8));
+    b.addView(switchRow("حساب اول دوره دارد؟", "", false, new Runnable() {
+        public void run() { hasInit[0] = !hasInit[0]; initBox.setVisibility(hasInit[0] ? View.VISIBLE : View.GONE); }
+    }), mp(8));
+    b.addView(initBox, mp(0));
+
+    final Dialog d = sheet("افزودن طرف حساب", b);
+    b.addView(btn("افزودن", SAVE, new Runnable() {
+        public void run() {
+            if (val(name).length() == 0) { toast("نام را وارد کنید"); return; }
+            ContentValues cv = new ContentValues();
+            cv.put("name", val(name));
+            cv.put("phone", val(phone));
+            cv.put("email", val(email));
+            cv.put("addr", val(addr));
+            if (hasInit[0]) {
+                cv.put("debit0", isDebit[0] ? parseD(val(debit)) : 0);
+                cv.put("credit0", isDebit[0] ? 0 : parseD(val(debit)));
+                cv.put("due_date", normalize(val(dueDate)));
+            } else {
+                cv.put("debit0", 0);
+                cv.put("credit0", 0);
+                cv.put("due_date", "");
+            }
+            db.insert("party", null, cv);
+            d.dismiss();
+            render();
+        }
+    }), mp(12));
+}
+
+void partyDetail(final String id) {
+    ArrayList<String[]> a = rows("SELECT name,phone,addr FROM party WHERE id=?", id);
+    if (a.size() == 0) return;
+    final String[] r = a.get(0);
+    double bal = balance(id);
+    LinearLayout b = col();
+    b.addView(tv("نام: " + r[0], 15, TEXT, true));
+    b.addView(tv("تماس: " + fa(r[1]), 13, MUTED, false), mp(5));
+    if (r[2].length() > 0) b.addView(tv("نشانی: " + r[2], 13, MUTED, false), mp(5));
+
+    String balStr = (bal == 0) ? "تسویه" : ((bal > 0 ? "بدهکار: " : "بستانکار: ") + money(Math.abs(bal)) + " ریال");
+    b.addView(tv(balStr, 16, bal > 0 ? RED : (bal < 0 ? GREEN : MUTED), true), mp(12));
+
+    if (r[1].length() > 0) {
+        LinearLayout callRow = row();
+        callRow.addView(tv("تماس با " + r[0], 13, BLUE, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        IconView ph = new IconView(this, "phone", BLUE);
+        click(ph, new Runnable() {
+            public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_DIAL);
+                    i.setData(Uri.parse("tel:" + r[1]));
+                    startActivity(i);
+                } catch (Exception e) { toast("امکان تماس نیست"); }
+            }
+        });
+        callRow.addView(ph, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        b.addView(callRow, mp(8));
+    }
+
+    final Dialog[] dd = new Dialog[1];
+    b.addView(btn("مشاهده صورت‌حساب", NAVY2, new Runnable() { public void run() { dd[0].dismiss(); fv[2] = id; show("stmt"); } }), mp(10));
+    b.addView(btn("حذف طرف حساب", RED, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            confirm("این طرف حساب حذف شود؟", new Runnable() { public void run() { exec("DELETE FROM party WHERE id=?", id); render(); } });
+        }
+    }), mp(8));
+    dd[0] = sheet("اطلاعات طرف حساب", b);
+}void bank() {
+    LinearLayout b = begin("بانک‌ها و صندوق", true);
+    b.addView(itemCard("صندوق", "موجودی نقدی", money(bankBal("0")) + " ریال", GREEN, null), mp(8));
+
+    ArrayList<String[]> list = rows("SELECT id,name,no,owner FROM bank ORDER BY name");
+    if (list.size() == 0) b.addView(empty("حساب بانکی ثبت نشده است"));
+    for (final String[] r : list) {
+        b.addView(itemCard(bankDisplayName(r[1]), "شماره: " + fa(r[2]) + " | صاحب: " + r[3], money(bankBal(r[0])) + " ریال", BLUE, new Runnable() {
+            public void run() { bankDetail(r[0]); }
+        }), mp(8));
+    }
+
+    bottomBar("مجموع موجودی بانک‌ها", sumBanks(), GREEN, 0xFFDCFCE7, new Runnable() { public void run() { newBank(); } });
+    end();
+}
+
+void newBank() {
+    LinearLayout b = col();
+
+    final EditText name = field("نام بانک (مثلاً ملی، ملت، سامان)", false, "");
+    final EditText no = field("شماره حساب", true, "");
+    no.setTag("ignore_grouping");
+    final EditText card = field("شماره کارت (حداکثر ۱۶ رقم)", true, "");
+    card.setFilters(new InputFilter[]{new InputFilter.LengthFilter(16)});
+    card.setTag("ignore_grouping");
+
+    // شبا: IR ثابت و غیرقابل پاک شدن + ۲۴ رقم
+    LinearLayout shebaBox = row();
+    shebaBox.setBackground(rd(FIELD_BG, 12, LINE));
+    shebaBox.setPadding(dp(10), dp(8), dp(10), dp(8));
+    final TextView irTv = tv("IR", 15, TEXT, true);
+    shebaBox.addView(irTv);
+    final EditText sheba = new EditText(this);
+    sheba.setHint("۲۴ رقم بعد از IR");
+    sheba.setText("");
+    sheba.setTextSize(14);
+    sheba.setSingleLine(true);
+    sheba.setHintTextColor(MUTED);
+    sheba.setTextColor(TEXT);
+    sheba.setBackgroundColor(Color.TRANSPARENT);
+    sheba.setInputType(InputType.TYPE_CLASS_NUMBER);
+    sheba.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    sheba.setTag("ignore_grouping");
+    sheba.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+    shebaBox.addView(sheba, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+    final EditText owner = field("نام صاحب حساب (الزامی)", false, "");
+    final EditText bal = field("موجودی اولیه (ریال)", true, "");
+    final EditText branch = field("شعبه (اختیاری)", false, "");
+
+    final LinearLayout bankLogoPreview = row();
+    final FrameLayout logoWrap = new FrameLayout(this);
+    GradientDrawable haloBg = new GradientDrawable();
+    haloBg.setShape(GradientDrawable.OVAL);
+    haloBg.setColor(lighten(0xFF16A34A, 0.75f));
+    logoWrap.setBackground(haloBg);
+    BankLogoView logoV = new BankLogoView(this, "بانک", 0xFF16A34A);
+    FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(38), dp(38));
+    llp.gravity = Gravity.CENTER;
+    logoWrap.addView(logoV, llp);
+    bankLogoPreview.addView(logoWrap, new LinearLayout.LayoutParams(dp(46), dp(46)));
+    final TextView bankPreviewName = tv("", 14, TEXT, true);
+    bankPreviewName.setPadding(dp(10), 0, 0, 0);
+    bankLogoPreview.addView(bankPreviewName);
+    bankLogoPreview.setVisibility(View.GONE);
+
+    name.addTextChangedListener(new TextWatcher() {
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+        public void onTextChanged(CharSequence s, int start, int before, int count) { }
+        public void afterTextChanged(Editable editable) {
+            String q = editable.toString().trim();
+            if (q.length() == 0) {
+                bankLogoPreview.setVisibility(View.GONE);
+                return;
+            }
+            String detected = detectBankName(q);
+            int halo = bankHaloColor(detected);
+            GradientDrawable hb = new GradientDrawable();
+            hb.setShape(GradientDrawable.OVAL);
+            hb.setColor(lighten(halo, 0.75f));
+            logoWrap.setBackground(hb);
+            logoWrap.removeAllViews();
+            int logoRes = getBankLogoRes(detected);
+            if (logoRes != 0) {
+                ImageView iv = new ImageView(MainActivity.this);
+                iv.setImageResource(logoRes);
+                iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                iv.setPadding(dp(4), dp(4), dp(4), dp(4));
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(38), dp(38));
+                lp.gravity = Gravity.CENTER;
+                logoWrap.addView(iv, lp);
+            } else {
+                BankLogoView lv = new BankLogoView(MainActivity.this, detected, halo);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(38), dp(38));
+                lp.gravity = Gravity.CENTER;
+                logoWrap.addView(lv, lp);
+            }
+            bankPreviewName.setText(bankDisplayName(detected));
+            bankPreviewName.setTypeface(bankFont(detected));
+            bankLogoPreview.setVisibility(View.VISIBLE);
+        }
+    });
+
+    b.addView(labeled("نام بانک", name), mp(8));
+    b.addView(bankLogoPreview, mp(6));
+    b.addView(labeled("شماره حساب", no), mp(8));
+    b.addView(labeled("شماره کارت (۱۶ رقم)", card), mp(8));
+    b.addView(labeled("شبا (IR + ۲۴ رقم)", shebaBox), mp(8));
+    b.addView(labeled("شعبه", branch), mp(8));
+    b.addView(labeled("صاحب حساب", owner), mp(8));
+    b.addView(labeled("موجودی اولیه", bal), mp(8));
+
+    final Dialog d = sheet("افزودن حساب بانکی", b);
+    b.addView(btn("ذخیره", SAVE, new Runnable() {
+        public void run() {
+            String rawName = val(name);
+            String finalName = detectBankName(rawName);
+            if (finalName.length() == 0) { toast("نام بانک را وارد کنید"); return; }
+            if (val(owner).length() == 0) { toast("نام صاحب حساب الزامی است"); return; }
+
+            String cardDigits = normalize(val(card)).replaceAll("[^0-9]", "");
+            if (cardDigits.length() > 0 && cardDigits.length() != 16) { toast("شماره کارت باید ۱۶ رقم باشد"); return; }
+
+            String shDigits = normalize(val(sheba)).replaceAll("[^0-9]", "");
+            if (shDigits.length() > 0 && shDigits.length() != 24) { toast("شبا باید دقیقاً ۲۴ رقم بعد از IR باشد"); return; }
+            String fullSheba = shDigits.length() == 24 ? "IR" + shDigits : "";
+
+            ContentValues cv = new ContentValues();
+            cv.put("name", finalName);
+            cv.put("no", val(no));
+            cv.put("card", cardDigits);
+            cv.put("sheba", fullSheba);
+            cv.put("owner", val(owner));
+            cv.put("bal0", parseD(val(bal)));
+            cv.put("color", toHex(bankHaloColor(finalName)));
+            cv.put("branch", val(branch));
+
+            db.insert("bank", null, cv);
+            d.dismiss();
+            render();
+        }
+    }), mp(12));
+}
+
+void bankDetail(final String id) {
+    ArrayList<String[]> a = rows("SELECT name,no,owner,card,sheba FROM bank WHERE id=?", id);
+    if (a.size() == 0) return;
+    String[] r = a.get(0);
+    LinearLayout b = col();
+    b.addView(tv(bankDisplayName(r[0]), 16, TEXT, true));
+    b.addView(tv("شماره: " + fa(r[1]), 13, MUTED, false), mp(5));
+    if (r[3].length() > 0) b.addView(tv("شماره کارت: " + formatCardNo(r[3]), 13, MUTED, false), mp(5));
+    if (r[4].length() > 0) b.addView(tv("شبا: " + r[4].toUpperCase(), 13, MUTED, false), mp(5));
+    b.addView(tv("صاحب حساب: " + r[2], 13, MUTED, false), mp(5));
+    b.addView(tv("موجودی فعلی: " + money(bankBal(id)) + " ریال", 16, GREEN, true), mp(10));
+
+    final Dialog[] dd = new Dialog[1];
+    b.addView(btn("تغییر حساب بانکی", NAVY2, new Runnable() { public void run() { dd[0].dismiss(); editBank(id); } }), mp(10));
+    b.addView(btn("حذف حساب بانکی", RED, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            confirm("این حساب بانکی حذف شود؟", new Runnable() { public void run() { exec("DELETE FROM bank WHERE id=?", id); render(); } });
+        }
+    }), mp(8));
+    dd[0] = sheet("جزئیات حساب", b);
+}
+
+void editBank(final String id) {
+    ArrayList<String[]> a = rows("SELECT name,no,owner,card,sheba FROM bank WHERE id=?", id);
+    if (a.size() == 0) return;
+    String[] r = a.get(0);
+    LinearLayout b = col();
+    final EditText name = field("نام بانک", false, r[0]);
+    final EditText no = field("شماره حساب", true, r[1]);
+    no.setTag("ignore_grouping");
+    final EditText card = field("شماره کارت", true, r[3]);
+    card.setFilters(new InputFilter[]{new InputFilter.LengthFilter(16)});
+    card.setTag("ignore_grouping");
+
+    LinearLayout shebaBox = row();
+    shebaBox.setBackground(rd(FIELD_BG, 12, LINE));
+    shebaBox.setPadding(dp(10), dp(8), dp(10), dp(8));
+    TextView irTv = tv("IR", 15, TEXT, true);
+    shebaBox.addView(irTv);
+    final EditText sheba = new EditText(this);
+    sheba.setText(r[4].toUpperCase().startsWith("IR") ? r[4].substring(2) : r[4]);
+    sheba.setTextSize(14);
+    sheba.setSingleLine(true);
+    sheba.setTextColor(TEXT);
+    sheba.setBackgroundColor(Color.TRANSPARENT);
+    sheba.setInputType(InputType.TYPE_CLASS_NUMBER);
+    sheba.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+    sheba.setTag("ignore_grouping");
+    sheba.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+    shebaBox.addView(sheba, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+    final EditText owner = field("صاحب حساب", false, r[2]);
+
+    b.addView(labeled("نام بانک", name), mp(8));
+    b.addView(labeled("شماره حساب", no), mp(8));
+    b.addView(labeled("شماره کارت", card), mp(8));
+    b.addView(labeled("شبا", shebaBox), mp(8));
+    b.addView(labeled("صاحب حساب", owner), mp(8));
+
+    final Dialog d = sheet("ویرایش حساب بانکی", b);
+    b.addView(btn("ذخیره تغییرات", SAVE, new Runnable() {
+        public void run() {
+            String finalName = detectBankName(val(name));
+            String shDigits = normalize(val(sheba)).replaceAll("[^0-9]", "");
+            String fullSheba = shDigits.length() == 24 ? "IR" + shDigits : "";
+            ContentValues cv = new ContentValues();
+            cv.put("name", finalName);
+            cv.put("no", val(no));
+            cv.put("card", normalize(val(card)).replaceAll("[^0-9]", ""));
+            cv.put("sheba", fullSheba);
+            cv.put("owner", val(owner));
+            db.update("bank", cv, "id=?", new String[]{id});
+            d.dismiss();
+            render();
+        }
+    }), mp(12));
+}
+
+void chq() {
+    LinearLayout b = begin("چک‌ها", true);
+    b.addView(chipRow(new String[]{"همه", "در جریان", "وصول شده", "برگشتی"}, new String[]{"all", "0", "1", "3"}, chqFilter, 4));
+    ArrayList<String[]> list = rows("SELECT x.id,x.chq,x.due,x.amount,x.status,COALESCE(p.name,'-') FROM pay x LEFT JOIN party p ON p.id=x.party WHERE x.method='cheque' ORDER BY x.due");
+    int count = 0;
+    for (final String[] r : list) {
+        if (!chqFilter.equals("all") && !r[4].equals(chqFilter)) continue;
+        count++;
+        b.addView(itemCard("چک " + fa(r[1]) + " - " + r[5], "سررسید: " + fa(r[2]) + " | " + statusName(r[4]),
+                money(parseD(r[3])) + " ریال", r[4].equals("3") ? RED : GREEN, new Runnable() {
+                    public void run() { payDetail(r[0]); }
+                }), mp(7));
+    }
+    if (count == 0) b.addView(empty("چکی برای نمایش وجود ندارد"));
+    bottomBar("تعداد چک‌ها", count, BLUE, 0xFFDBEAFE, null);
+    end();
+}void reminders() {
+    if (Build.VERSION.SDK_INT >= 33) {
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101);
+        }
+    }
+
+    LinearLayout b = begin("اعلان‌ها", true);
+    b.addView(sectionTitle("چک‌های نزدیک سررسید (۵ روز)"));
+    ArrayList<String[]> dueChqs = rows("SELECT chq_no,bank,amount,due_date FROM cheques WHERE status=0 AND due_date<>'' ORDER BY due_date");
+    int cntChq = 0;
+    for (String[] ch : dueChqs) {
+        int d = dayNum(ch[3]) - dayNum(today());
+        if (d >= 0 && d <= 5) {
+            cntChq++;
+            b.addView(itemCard("چک " + fa(ch[0]) + " - " + ch[1], "سررسید: " + fa(ch[3]) + " (" + fa(String.valueOf(d)) + " روز)", money(parseD(ch[2])) + " ریال", RED, null), mp(6));
+        }
+    }
+    if (cntChq == 0) b.addView(empty("چک نزدیک سررسیدی نیست"));
+
+    b.addView(sectionTitle("موعد حقوق پرسنل"));
+    ArrayList<String[]> dueStaff = rows("SELECT fname,lname,salary,due_date FROM staff WHERE due_date<>'' AND active=1");
+    int cntStaff = 0;
+    for (String[] st : dueStaff) {
+        int d = dayNum(st[3]) - dayNum(today());
+        if (d <= 0 && d >= -30) {
+            cntStaff++;
+            b.addView(itemCard("موعد حقوق " + st[0] + " " + st[1], "تاریخ سررسید: " + fa(st[3]), money(parseD(st[2])) + " ریال", RED, null), mp(6));
+        }
+    }
+    if (cntStaff == 0) b.addView(empty("موعد حقوقی نیست"));
+
+    b.addView(sectionTitle("اعلان‌های دستی"));
+    ArrayList<String[]> list = rows("SELECT id,title,date,time,level FROM reminder ORDER BY id DESC");
+    for (final String[] r : list) {
+        b.addView(itemCard(r[1], "تاریخ: " + fa(r[2]) + " | ساعت: " + fa(r[3]), "حذف", RED, new Runnable() {
+            public void run() { exec("DELETE FROM reminder WHERE id=?", r[0]); render(); }
+        }), mp(8));
+    }
+
+    debtorAlerts(b);
+    bottomBar("تعداد اعلان‌های دستی", list.size(), BLUE, 0xFFDBEAFE, new Runnable() {
+        public void run() {
+            LinearLayout bb = col();
+            final EditText title = field("عنوان", false, "");
+            final EditText date = dateField("تاریخ", fa(today()));
+            final EditText time = field("ساعت", false, "12:00");
+            time.setFocusable(false);
+            time.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { showTimePicker(time); }
+            });
+            final Spinner spLvl = styledSpinner(toList("یادآوری"), 0);
+            bb.addView(labeled("عنوان", title), mp(8));
+            bb.addView(labeled("تاریخ", date), mp(8));
+            bb.addView(labeled("ساعت", time), mp(8));
+            final Dialog d = sheet("افزودن اعلان", bb);
+            bb.addView(btn("ثبت", SAVE, new Runnable() {
+                public void run() {
+                    if (val(title).length() == 0) { toast("عنوان را وارد کنید"); return; }
+                    ContentValues cv = new ContentValues();
+                    cv.put("title", val(title));
+                    cv.put("date", normalize(val(date)));
+                    cv.put("time", normalize(val(time)));
+                    cv.put("level", spLvl.getSelectedItemPosition());
+                    long id = db.insert("reminder", null, cv);
+                    scheduleReminder((int) id, val(title), normalize(val(date)), normalize(val(time)));
+                    d.dismiss();
+                    toast("ثبت شد");
+                    render();
+                }
+            }), mp(12));
+        }
+    });
+    end();
+}
+
+void scheduleReminder(int id, String title, String date, String time) {
+    try {
+        int daysAhead = dayNum(date) - dayNum(today());
+        if (daysAhead < 0) daysAhead = 0;
+        int h = 12, m = 0;
+        try {
+            String[] tp = time.split(":");
+            h = Integer.parseInt(normalize(tp[0]).trim());
+            m = Integer.parseInt(normalize(tp[1]).trim());
+        } catch (Exception ignored) {}
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_YEAR, daysAhead);
+        cal.set(Calendar.HOUR_OF_DAY, h);
+        cal.set(Calendar.MINUTE, m);
+        cal.set(Calendar.SECOND, 0);
+        if (cal.getTimeInMillis() <= System.currentTimeMillis()) cal.add(Calendar.DAY_OF_YEAR, 1);
+
+        Intent intent = new Intent(this, ReminderReceiver.class);
+        intent.putExtra("title", title);
+        intent.putExtra("id", id);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pi = PendingIntent.getBroadcast(this, id, intent, flags);
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.set(AlarmManager.RTC_WAKEUP, cal.getTimeInMillis(), pi);
+    } catch (Exception ignored) {}
+}
+
+public static class ReminderReceiver extends BroadcastReceiver {
+    @Override public void onReceive(Context context, Intent intent) {
+        try {
+            String title = intent.getStringExtra("title");
+            if (title == null) title = "اعلان نورا";
+            int id = intent.getIntExtra("id", (int) System.currentTimeMillis());
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String channelId = "nora_reminders";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(channelId, "اعلان‌ها", NotificationManager.IMPORTANCE_HIGH);
+                nm.createNotificationChannel(ch);
+            }
+            Intent open = new Intent(context, MainActivity.class);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent contentIntent = PendingIntent.getActivity(context, id, open, flags);
+            Notification.Builder builder;
+            if (Build.VERSION.SDK_INT >= 26) builder = new Notification.Builder(context, channelId);
+            else builder = new Notification.Builder(context);
+            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title)
+                    .setContentText("زمان یادآوری شما فرا رسیده است")
+                    .setAutoCancel(true)
+                    .setContentIntent(contentIntent);
+            if (Build.VERSION.SDK_INT >= 16) nm.notify(id, builder.build());
+        } catch (Exception ignored) {}
+    }
+}
+
+void company() {
+    LinearLayout b = begin("مدیریت شرکت و پرسنل", true);
+    String compName = pf.getString("company", "");
+    String brandName = compName.length() == 0 ? "حسابداری نورا" : compName;
+    b.addView(statCard("شرکت / مجموعه", brandName, BLUE), mp(8));
+    int staffCount = (int) num("SELECT COUNT(*) FROM staff");
+    int taskCount = (int) num("SELECT COUNT(*) FROM tasks");
+    b.addView(statCard("تعداد پرسنل", fa(String.valueOf(staffCount)), GREEN), mp(8));
+    b.addView(statCard("تعداد کارهای تعریف‌شده", fa(String.valueOf(taskCount)), TEAL), mp(8));
+    b.addView(btn("لیست پرسنل", NAVY2, new Runnable() { public void run() { tasksFilterStaff = null; show("staff"); } }), mp(20));
+    b.addView(btn("نمایش کارهای تعریف‌شده", SAVE, new Runnable() { public void run() { tasksFilterStaff = null; show("tasks"); } }), mp(8));
+    b.addView(btn("افزودن پرسنل جدید", TEAL, new Runnable() { public void run() { newStaff(); } }), mp(8));
+    b.addView(btn("سوابق", NAVY2, new Runnable() { public void run() { show("logs"); } }), mp(8));
+    end();
+}
+
+void staff() {
+    LinearLayout b = begin("لیست پرسنل", true);
+    ArrayList<String[]> list = rows("SELECT id,fname,lname,role,salary,active FROM staff ORDER BY lname");
+    if (list.size() == 0) b.addView(empty("پرسنلی تعریف نشده است"));
+    for (final String[] r : list) {
+        String status = r[5].equals("0") ? "غیرفعال" : "فعال";
+        b.addView(itemCard(r[1] + " " + r[2], "سمت: " + r[3] + " | حقوق: " + money(parseD(r[4])) + " ریال | " + status, "‹", BLUE, new Runnable() {
+            public void run() { staffDetail(r[0]); }
+        }), mp(8));
+    }
+    bottomBar("تعداد پرسنل", list.size(), BLUE, 0xFFDBEAFE, new Runnable() { public void run() { newStaff(); } });
+    end();
+}
+
+void newStaff() {
+    LinearLayout b = col();
+    final EditText fname = field("نام", false, "");
+    final EditText lname = field("نام خانوادگی", false, "");
+    final EditText age = field("سن", true, "");
+    age.setTag("ignore_grouping");
+    final EditText phone = field("شماره تماس", true, "");
+    phone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(11)});
+    phone.setTag("ignore_grouping");
+    final EditText nid = field("کد ملی", true, "");
+    nid.setTag("ignore_grouping");
+    final EditText address = field("آدرس", false, "");
+    final EditText salary = field("حقوق ماهانه (ریال)", true, "");
+    final EditText dueDate = dateField("موعد سررسید حقوق", fa(today()));
+    final ArrayList<String> roles = toList("کارمند", "کارفرما", "مدیر");
+    final Spinner spRole = styledSpinner(roles, 0);
+    final ArrayList<String> fields = toList("انباردار", "حسابدار", "کارگر ساده", "منشی", "فروشنده");
+    final Spinner spField = styledSpinner(fields, 0);
+    b.addView(row2(labeled("نام", fname), labeled("نام خانوادگی", lname)), mp(8));
+    b.addView(row2(labeled("سن", age), labeled("شماره تماس", phone)), mp(8));
+    b.addView(labeled("کد ملی", nid), mp(8));
+    b.addView(labeled("آدرس", address), mp(8));
+    b.addView(row2(labeled("درجه / سمت", spRole), labeled("شاخه فعالیت", spField)), mp(8));
+    b.addView(labeled("حقوق ماهانه", salary), mp(8));
+    b.addView(labeled("موعد سررسید حقوق", dueDate), mp(8));
+    final Dialog d = sheet("افزودن پرسنل", b);
+    b.addView(btn("ذخیره", SAVE, new Runnable() {
+        public void run() {
+            if (val(fname).length() == 0 || val(lname).length() == 0) { toast("نام و نام خانوادگی الزامی است"); return; }
+            ContentValues cv = new ContentValues();
+            cv.put("fname", val(fname));
+            cv.put("lname", val(lname));
+            cv.put("age", (int) parseD(val(age)));
+            cv.put("phone", val(phone));
+            cv.put("nid", val(nid));
+            cv.put("address", val(address));
+            cv.put("role", spRole.getSelectedItem().toString());
+            cv.put("field", spField.getSelectedItem().toString());
+            cv.put("salary", parseD(val(salary)));
+            cv.put("due_date", normalize(val(dueDate)));
+            cv.put("active", 1);
+            db.insert("staff", null, cv);
+            d.dismiss();
+            toast("پرسنل ثبت شد");
+            render();
+        }
+    }), mp(12));
+}
+
+void editStaff(final String id) {
+    ArrayList<String[]> a = rows("SELECT fname,lname,age,role,field,phone,nid,address,salary,due_date,active FROM staff WHERE id=?", id);
+    if (a.size() == 0) return;
+    final String[] r = a.get(0);
+    LinearLayout b = col();
+    final EditText fname = field("نام", false, r[0]);
+    final EditText lname = field("نام خانوادگی", false, r[1]);
+    final EditText age = field("سن", true, r[2]); age.setTag("ignore_grouping");
+    final EditText phone = field("شماره تماس", true, r[5]); phone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(11)}); phone.setTag("ignore_grouping");
+    final EditText nid = field("کد ملی", true, r[6]); nid.setTag("ignore_grouping");
+    final EditText address = field("آدرس", false, r[7]);
+    final EditText salary = field("حقوق ماهانه (ریال)", true, r[8]);
+    final EditText dueDate = dateField("موعد سررسید حقوق", r[9].length() > 0 ? fa(r[9]) : fa(today()));
+    final ArrayList<String> roles = toList("کارمند", "کارفرما", "مدیر");
+    int roleIdx = roles.indexOf(r[3]); if (roleIdx < 0) roleIdx = 0;
+    final Spinner spRole = styledSpinner(roles, roleIdx);
+    final ArrayList<String> fields = toList("انباردار", "حسابدار", "کارگر ساده", "منشی", "فروشنده");
+    int fieldIdx = fields.indexOf(r[4]); if (fieldIdx < 0) fieldIdx = 0;
+    final Spinner spField = styledSpinner(fields, fieldIdx);
+    final boolean[] activeState = {r[10].equals("1")};
+    b.addView(row2(labeled("نام", fname), labeled("نام خانوادگی", lname)), mp(8));
+    b.addView(row2(labeled("سن", age), labeled("شماره تماس", phone)), mp(8));
+    b.addView(labeled("کد ملی", nid), mp(8));
+    b.addView(labeled("آدرس", address), mp(8));
+    b.addView(row2(labeled("درجه / سمت", spRole), labeled("شاخه فعالیت", spField)), mp(8));
+    b.addView(labeled("حقوق ماهانه", salary), mp(8));
+    b.addView(labeled("موعد سررسید حقوق", dueDate), mp(8));
+    b.addView(switchRow("فعال", "اگر خاموش باشد در لیست اعلان‌ها نمی‌آید", activeState[0], new Runnable() {
+        public void run() { activeState[0] = !activeState[0]; }
+    }), mp(8));
+    final Dialog d = sheet("ویرایش مشخصات پرسنل", b);
+    b.addView(btn("ذخیره تغییرات", SAVE, new Runnable() {
+        public void run() {
+            if (val(fname).length() == 0 || val(lname).length() == 0) { toast("نام و نام خانوادگی الزامی است"); return; }
+            ContentValues cv = new ContentValues();
+            cv.put("fname", val(fname));
+            cv.put("lname", val(lname));
+            cv.put("age", (int) parseD(val(age)));
+            cv.put("phone", val(phone));
+            cv.put("nid", val(nid));
+            cv.put("address", val(address));
+            cv.put("role", spRole.getSelectedItem().toString());
+            cv.put("field", spField.getSelectedItem().toString());
+            cv.put("salary", parseD(val(salary)));
+            cv.put("due_date", normalize(val(dueDate)));
+            cv.put("active", activeState[0] ? 1 : 0);
+            db.update("staff", cv, "id=?", new String[]{id});
+            d.dismiss();
+            toast("تغییرات ذخیره شد");
+            render();
+        }
+    }), mp(12));
+}
+
+void staffDetail(final String id) {
+    ArrayList<String[]> a = rows("SELECT fname,lname,role,field,salary,phone,due_date FROM staff WHERE id=?", id);
+    if (a.size() == 0) return;
+    final String[] r = a.get(0);
+    LinearLayout b = col();
+    b.addView(tv(r[0] + " " + r[1], 16, TEXT, true));
+    b.addView(tv("سمت: " + r[2] + " | فعالیت: " + r[3], 13, MUTED, false), mp(5));
+    b.addView(tv("شماره تماس: " + fa(r[5]), 13, MUTED, false), mp(5));
+    if (r[6].length() > 0) b.addView(tv("موعد سررسید حقوق: " + fa(r[6]), 13, MUTED, false), mp(5));
+    b.addView(tv("حقوق ماهانه: " + money(parseD(r[4])) + " ریال", 14, GREEN, true), mp(10));
+    final Dialog[] dd = new Dialog[1];
+    dd[0] = sheet("مشخصات پرسنل", b);
+    b.addView(btn("تغییر مشخصات پرسنل", NAVY2, new Runnable() { public void run() { dd[0].dismiss(); editStaff(id); } }), mp(14));
+    b.addView(btn("نمایش کارهای تعریف‌شده برای پرسنل", SAVE, new Runnable() { public void run() { dd[0].dismiss(); tasksFilterStaff = id; show("tasks"); } }), mp(8));
+    b.addView(btn("تعریف کار جدید برای این پرسنل", TEAL, new Runnable() { public void run() { dd[0].dismiss(); currentStaffIdForTask = Integer.parseInt(id); newTaskDialog(); } }), mp(8));
+    b.addView(btn("پرداخت حقوق", GREEN, new Runnable() { public void run() { dd[0].dismiss(); paySalary(id, r[4]); } }), mp(8));
+    b.addView(btn("پرینت حساب پرسنل", BLUE, new Runnable() { public void run() { dd[0].dismiss(); printPdf("صورت‌حساب پرسنل", staffStatementLines(id)); } }), mp(8));
+    b.addView(btn("حذف پرسنل", RED, new Runnable() {
+        public void run() {
+            dd[0].dismiss();
+            confirm("این پرسنل حذف شود؟", new Runnable() { public void run() { exec("DELETE FROM staff WHERE id=?", id); exec("DELETE FROM tasks WHERE staff_id=?", id); render(); } });
+        }
+    }), mp(8));
+}
+
+void paySalary(final String staffId, String baseSalary) {
+    LinearLayout b = col();
+    final EditText amount = field("مبلغ پرداختی (ریال)", true, baseSalary);
+    final EditText date = dateField("تاریخ پرداخت", fa(today()));
+    b.addView(labeled("مبلغ", amount), mp(8));
+    b.addView(labeled("تاریخ", date), mp(8));
+    final Dialog d = sheet("پرداخت حقوق", b);
+    b.addView(btn("ثبت پرداخت", SAVE, new Runnable() {
+        public void run() {
+            double amt = parseD(val(amount));
+            if (amt <= 0) { toast("مبلغ نامعتبر است"); return; }
+            ContentValues cv = new ContentValues();
+            cv.put("staff_id", staffId);
+            cv.put("date", normalize(val(date)));
+            cv.put("amount", amt);
+            cv.put("descr", "پرداخت حقوق");
+            db.insert("salary_pay", null, cv);
+            ContentValues cvDoc = new ContentValues();
+            cvDoc.put("kind", "expense");
+            cvDoc.put("date", normalize(val(date)));
+            cvDoc.put("descr", "پرداخت حقوق پرسنل");
+            cvDoc.put("debit", amt);
+            db.insert("doc", null, cvDoc);
+            d.dismiss();
+            toast("حقوق پرداخت شد");
+            render();
+        }
+    }), mp(12));
+}
+
+ArrayList<String> staffStatementLines(String staffId) {
+    ArrayList<String> out = new ArrayList<String>();
+    String brand = pf.getString("company", "حسابداری نورا");
+    out.add("*** " + brand + " ***");
+    out.add("صورت‌حساب پرسنل");
+    out.add("تاریخ تهیه: " + today());
+    out.add("--------------------------------------------------");
+    ArrayList<String[]> info = rows("SELECT fname,lname,role,salary FROM staff WHERE id=?", staffId);
+    if (info.size() > 0) {
+        out.add("نام پرسنل: " + info.get(0)[0] + " " + info.get(0)[1]);
+        out.add("سمت: " + info.get(0)[2] + " | حقوق ماهانه: " + money(parseD(info.get(0)[3])) + " ریال");
+        out.add("--------------------------------------------------");
+    }
+    out.add("تاریخ | شرح | مبلغ (ریال)");
+    out.add("--------------------------------------------------");
+    double sum = 0;
+    for (String[] r : rows("SELECT date,descr,amount FROM salary_pay WHERE staff_id=? ORDER BY date", staffId)) {
+        sum += parseD(r[2]);
+        out.add(fa(r[0]) + " | " + r[1] + " | " + money(parseD(r[2])));
+    }
+    out.add("--------------------------------------------------");
+    out.add("جمع پرداختی‌ها: " + money(sum) + " ریال");
+    out.add("--------------------------------------------------");
+    out.add("حسابداری نورا | NORA ACCOUNTING");
+    return out;
+}void newTaskDialog() {
+    LinearLayout b = col();
+    final EditText title = field("عنوان کار", false, "");
+    final EditText desc = field("توضیحات", false, "");
+    final EditText attach = field("فایل ضمیمه (عکس یا PDF)", false, "");
+    attach.setFocusable(false);
+    attach.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) {
+            pendingAttachTarget = attach;
+            pendingAttachUri = "";
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+            startActivityForResult(intent, PICK_FILE_REQ);
+        }
+    });
+    b.addView(labeled("عنوان", title), mp(8));
+    b.addView(labeled("توضیحات", desc), mp(8));
+    b.addView(labeled("ضمیمه", attach), mp(8));
+    final Dialog d = sheet("تعریف کار جدید", b);
+    b.addView(btn("ثبت کار", SAVE, new Runnable() {
+        public void run() {
+            if (val(title).length() == 0) { toast("عنوان کار را وارد کنید"); return; }
+            ContentValues cv = new ContentValues();
+            cv.put("staff_id", currentStaffIdForTask);
+            cv.put("title", val(title));
+            cv.put("descr", val(desc));
+            cv.put("date", today());
+            cv.put("status", 0);
+            cv.put("attach_uri", pendingAttachUri);
+            db.insert("tasks", null, cv);
+            pendingAttachUri = "";
+            pendingAttachTarget = null;
+            d.dismiss();
+            toast("کار تعریف شد");
+            render();
+        }
+    }), mp(12));
+}
+
+void showTasksList() {
+    LinearLayout b = begin("کارهای پرسنل", true);
+    String sql = "SELECT t.id,t.title,t.descr,t.status,t.date,s.fname,s.lname,t.attach_uri,t.staff_id FROM tasks t JOIN staff s ON t.staff_id=s.id ";
+    if (tasksFilterStaff != null && tasksFilterStaff.length() > 0) sql += "WHERE t.staff_id=" + tasksFilterStaff + " ";
+    sql += "ORDER BY t.id DESC";
+    ArrayList<String[]> list = rows(sql);
+    if (list.size() == 0) b.addView(empty("کاری تعریف نشده است"));
+    for (final String[] r : list) {
+        String statusStr = r[3].equals("0") ? "در انتظار" : (r[3].equals("1") ? "خوب پیش رفت" : (r[3].equals("2") ? "معمولی" : "انجام نشد"));
+        LinearLayout card = col();
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(rd(CARD_BG, 16, LINE));
+        card.setElevation(dp(2));
+        card.addView(tv(r[1], 14, TEXT, true));
+        card.addView(tv("برای: " + r[5] + " " + r[6], 12, MUTED, false), mp(4));
+        if (r[2].length() > 0) card.addView(tv("توضیحات: " + r[2], 12, MUTED, false), mp(3));
+        card.addView(tv("وضعیت: " + statusStr + " | تاریخ: " + fa(r[4]), 12, TEXT, true), mp(6));
+        if (r[7] != null && r[7].length() > 0) {
+            LinearLayout inner = row();
+            inner.setPadding(0, dp(6), 0, dp(6));
+            inner.addView(tv("📎 مشاهده فایل ضمیمه", 12, BLUE, true));
+            click(inner, new Runnable() {
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW);
+                        intent.setDataAndType(Uri.parse(r[7]), "*/*");
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(intent);
+                    } catch (Exception e) { toast("برنامه‌ای برای باز کردن فایل یافت نشد"); }
+                }
+            });
+            card.addView(inner);
+        }
+        LinearLayout icons = row();
+        icons.setGravity(Gravity.END);
+        IconView smile = new IconView(this, "smile", r[3].equals("1") ? GREEN : MUTED);
+        IconView neutral = new IconView(this, "neutral", r[3].equals("2") ? BLUE : MUTED);
+        IconView sad = new IconView(this, "sad", r[3].equals("3") ? RED : MUTED);
+        click(smile, new Runnable() { public void run() { exec("UPDATE tasks SET status=1 WHERE id=?", r[0]); render(); } });
+        click(neutral, new Runnable() { public void run() { exec("UPDATE tasks SET status=2 WHERE id=?", r[0]); render(); } });
+        click(sad, new Runnable() { public void run() { exec("UPDATE tasks SET status=3 WHERE id=?", r[0]); render(); } });
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        ilp.setMargins(dp(6), 0, dp(6), 0);
+        icons.addView(smile, ilp);
+        icons.addView(neutral, ilp);
+        icons.addView(sad, ilp);
+        TextView del = ctr(tv("حذف کار", 12, RED, true));
+        click(del, new Runnable() {
+            public void run() {
+                confirm("این کار حذف شود؟", new Runnable() { public void run() { exec("DELETE FROM tasks WHERE id=?", r[0]); render(); } });
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        dlp.setMargins(dp(10), 0, 0, 0);
+        icons.addView(del, dlp);
+        card.addView(icons, mp(10));
+        card.setAlpha(0f);
+        card.setTranslationY(dp(20));
+        b.addView(card, mp(8));
+        card.animate().alpha(1f).translationY(0f).setDuration(280).start();
+    }
+    end();
+}
+
+void more() {
+    LinearLayout b = begin("بیشتر", false);
+    b.addView(settingsRow("مدیریت شرکت و پرسنل", "پرسنل، کارها و حقوق", "users", TEAL, new Runnable() { public void run() { show("company"); } }), mp(8));
+    b.addView(settingsRow("مشتریان", "طرف حساب‌ها و مانده‌ها", "users", BLUE, new Runnable() { public void run() { show("cust"); } }), mp(8));
+    b.addView(settingsRow("بانک‌ها و صندوق", "حساب‌های بانکی", "bank", GREEN, new Runnable() { public void run() { show("bank"); } }), mp(8));
+    b.addView(settingsRow("چک‌ها", "مدیریت چک‌ها", "cheque", TEAL, new Runnable() { public void run() { show("chq"); } }), mp(8));
+    b.addView(settingsRow("صورت‌حساب (معین)", "صورت‌حساب جدولی و پرینت", "doc", BLUE, new Runnable() { public void run() { show("stmt"); } }), mp(8));
+    b.addView(settingsRow("سود و زیان", "گزارش و نمودار", "chart", SAVE, new Runnable() { public void run() { show("pl"); } }), mp(8));
+    b.addView(settingsRow("رتبه‌بندی مشتریان", "بهترین مشتری‌ها بر اساس گردش", "star", SAVE, new Runnable() { public void run() { show("ranking"); } }), mp(8));
+    b.addView(settingsRow("خروجی اکسل", "خروجی فایل xlsx", "doc", GREEN, new Runnable() { public void run() { excelMenu(); } }), mp(8));
+    b.addView(settingsRow("راس‌گیری چک‌ها", "محاسبه تاریخ راس", "scale", 0xFF6D28D9, new Runnable() { public void run() { show("rasg"); } }), mp(8));
+    b.addView(settingsRow("اعلان‌ها", "مدیریت اعلان‌ها", "bell", 0xFFF59E0B, new Runnable() { public void run() { show("reminders"); } }), mp(8));
+    b.addView(settingsRow("سوابق", "تاریخچه فعالیت‌ها", "clock", 0xFF0284C7, new Runnable() { public void run() { show("logs"); } }), mp(8));
+    b.addView(settingsRow("تنظیمات", "تنظیمات برنامه", "gear", MUTED, new Runnable() { public void run() { show("settings"); } }), mp(8));
+    end();
+}
+
+void showLogs() {
+    LinearLayout b = begin("سوابق", true);
+    final String[] kinds = {"همه", "action", "delete", "cheque"};
+    final String[] kindNames = {"همه", "کارهای انجام‌شده", "حذف‌شده‌ها", "چک‌ها"};
+    final int[] curFilter = {0};
+    LinearLayout filterRow = row();
+    for (int i = 0; i < kindNames.length; i++) {
+        final int idx = i;
+        TextView c = chip(kindNames[i], curFilter[0] == i, new Runnable() { public void run() { curFilter[0] = idx; render(); } });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        lp.setMargins(dp(3), dp(2), dp(3), dp(2));
+        filterRow.addView(c, lp);
+    }
+    b.addView(filterRow, mp(8));
+    final int[] clearDays = {2, 4, 6, 8};
+    LinearLayout daysRow = row();
+    for (int i = 0; i < clearDays.length; i++) {
+        final int d = clearDays[i];
+        TextView c = chip(fa(String.valueOf(d)) + " روز", false, new Runnable() {
+            public void run() {
+                confirm("سوابق قدیمی‌تر از " + fa(String.valueOf(d)) + " روز حذف شود؟", new Runnable() {
+                    public void run() { exec("DELETE FROM logs WHERE ts < ?", dayStr(dayNum(today()) - d)); toast("سوابق قدیمی پاک شد"); render(); }
+                });
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        lp.setMargins(dp(3), dp(2), dp(3), dp(2));
+        daysRow.addView(c, lp);
+    }
+    b.addView(ctr(tv("پاکسازی سوابق قدیمی‌تر", 11, MUTED, true)), mp(10));
+    b.addView(daysRow);
+    ArrayList<String[]> list = rows("SELECT id,ts,kind,descr,extra FROM logs ORDER BY id DESC");
+    if (list.size() == 0) b.addView(empty("سابقه‌ای ثبت نشده است"));
+    for (final String[] r : list) {
+        if (curFilter[0] > 0 && !r[2].equals(kinds[curFilter[0]])) continue;
+        LinearLayout card = row();
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackground(rd(CARD_BG, 14, LINE));
+        LinearLayout t = col();
+        t.addView(tv(r[3], 13, TEXT, true));
+        t.addView(tv(fa(r[1]), 11, MUTED, false), mp(2));
+        card.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        if (r[2].equals("delete")) {
+            TextView restore = ctr(tv("بازیابی", 12, GREEN, true));
+            click(restore, new Runnable() {
+                public void run() {
+                    try {
+                        exec(r[4]);
+                        logAction("بازیابی: " + r[3]);
+                        toast("بازیابی شد");
+                        render();
+                    } catch (Exception e) { toast("امکان بازیابی نیست"); }
+                }
+            });
+            card.addView(restore);
+        }
+        b.addView(card, mp(6));
+    }
+    end();
+}
+
+void stmt() {
+    LinearLayout b = begin("صورت‌حساب (معین)", true);
+    final Opts po = partyOpts("انتخاب طرف حساب");
+    final Spinner ps = po.spin(fv[2]);
+    b.addView(labeled("طرف حساب", ps), mp(8));
+    LinearLayout btnRow = row();
+    btnRow.addView(btn("نمایش در برنامه", NAVY2, new Runnable() {
+        public void run() {
+            String id = po.get(ps);
+            if (id.equals("0")) { toast("طرف حساب را انتخاب کنید"); return; }
+            fv[2] = id;
+            showStatementDetails(id);
+        }
+    }), wt(1, 0, 0, 4, 0));
+    btnRow.addView(btn("پرینت / PDF", SAVE, new Runnable() {
+        public void run() {
+            String id = po.get(ps);
+            if (id.equals("0")) { toast("طرف حساب را انتخاب کنید"); return; }
+            fv[2] = id;
+            printPdf("صورت‌حساب معین", statementLines(id));
+        }
+    }), wt(1, 4, 0, 0, 0));
+    b.addView(btnRow, mp(10));
+    if (!fv[2].equals("0")) {
+        int idx = po.ids.indexOf(fv[2]);
+        if (idx >= 0) ps.setSelection(idx);
+    }
+    end();
+}
+
+void pl() {
+    LinearLayout b = begin("سود و زیان", true);
+    double sales = invT("sale", null) - invT("sale_return", null);
+    double purchases = invT("purchase", null) - invT("purchase_return", null);
+    double cost = expenses();
+    double result = sales - purchases - cost;
+    b.addView(statCard("مجموع فروش", money(sales) + " ریال", GREEN), mp(8));
+    b.addView(statCard("مجموع خرید", money(purchases) + " ریال", RED), mp(8));
+    b.addView(statCard("هزینه‌ها", money(cost) + " ریال", RED), mp(8));
+    b.addView(statCard(result >= 0 ? "سود محاسباتی" : "زیان محاسباتی", money(Math.abs(result)) + " ریال", result >= 0 ? GREEN : RED), mp(8));
+    b.addView(sectionTitle("نمودار مقایسه‌ای"));
+    BarChartView chart = new BarChartView(this);
+    chart.values = new double[]{sales, purchases, cost, Math.abs(result)};
+    chart.labels = new String[]{"فروش", "خرید", "هزینه", "سود/زیان"};
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(MATCH, dp(190));
+    clp.topMargin = dp(10);
+    b.addView(chart, clp);
+    final ArrayList<String> lines = new ArrayList<String>();
+    lines.add("*** " + pf.getString("company", "حسابداری نورا") + " ***");
+    lines.add("گزارش سود و زیان");
+    lines.add("تاریخ تهیه: " + today());
+    lines.add("--------------------------------------------------");
+    lines.add("مجموع فروش: " + money(sales) + " ریال");
+    lines.add("مجموع خرید: " + money(purchases) + " ریال");
+    lines.add("هزینه‌ها: " + money(cost) + " ریال");
+    lines.add("--------------------------------------------------");
+    lines.add((result >= 0 ? "سود محاسباتی: " : "زیان محاسباتی: ") + money(Math.abs(result)) + " ریال");
+    lines.add("--------------------------------------------------");
+    lines.add("حسابداری نورا | NORA ACCOUNTING");
+    b.addView(btn("پرینت / PDF گزارش", SAVE, new Runnable() {
+        public void run() { printPdf("گزارش سود و زیان", lines); }
+    }), mp(14));
+    end();
+}
+
+void rasg() {
+    LinearLayout b = begin("راس‌گیری چک‌ها", true);
+    ArrayList<String[]> list = rows("SELECT due,amount,chq FROM pay WHERE method='cheque' AND status=0 AND due<>''");
+    double total = 0, weighted = 0;
+    int base = dayNum(today());
+    for (String[] r : list) {
+        double amt = parseD(r[1]);
+        int days = Math.max(0, dayNum(r[0]) - base);
+        total += amt;
+        weighted += amt * days;
+    }
+    b.addView(statCard("تعداد چک‌های در جریان", fa(String.valueOf(list.size())), BLUE), mp(8));
+    b.addView(statCard("مجموع مبلغ چک‌ها", money(total) + " ریال", GREEN), mp(8));
+    if (total > 0) {
+        double avg = weighted / total;
+        b.addView(statCard("میانگین فاصله تا سررسید", fa(String.valueOf(Math.round(avg))) + " روز", NAVY2), mp(8));
+        b.addView(statCard("تاریخ تقریبی راس", fa(dayStr(base + (int) Math.round(avg))), SAVE), mp(8));
+    } else {
+        b.addView(empty("چک در جریان برای راس‌گیری وجود ندارد"));
+    }
+    end();
+}void showStatementDetails(String id) {
+    if (id == null || id.equals("0")) return;
+    String name = rows("SELECT name FROM party WHERE id=?", id).get(0)[0];
+    LinearLayout b = col();
+    b.setBackgroundColor(0xFFFFFFFF);
+    b.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    b.setPadding(dp(10), dp(10), dp(10), dp(10));
+
+    // هدر حساب معین
+    LinearLayout hdrTop = col();
+    hdrTop.setGravity(Gravity.CENTER);
+    hdrTop.addView(ctr(tv("حساب معین", 18, 0xFF0E7C7B, true)));
+    hdrTop.addView(ctr(tv(pf.getString("company", "حسابداری نورا"), 13, MUTED, true)), mp(2));
+    b.addView(hdrTop, mp(4));
+
+    // اطلاعات طرف حساب + تاریخ
+    LinearLayout metaRow = row();
+    metaRow.setPadding(dp(8), dp(8), dp(8), dp(8));
+    metaRow.setBackground(rd(0xFFF0F9F9, 8));
+    LinearLayout colRight = col();
+    colRight.addView(tv("صورت حساب: " + name, 11, TEXT, true));
+    ArrayList<String[]> pinfo = rows("SELECT phone,addr FROM party WHERE id=?", id);
+    String phone = pinfo.size() > 0 ? pinfo.get(0)[0] : "";
+    String addr = pinfo.size() > 0 ? pinfo.get(0)[1] : "";
+    if (phone.length() > 0) colRight.addView(tv("تلفن: " + fa(phone), 10, MUTED, false), mp(2));
+    if (addr.length() > 0) colRight.addView(tv("آدرس: " + addr, 10, MUTED, false), mp(2));
+    metaRow.addView(colRight, new LinearLayout.LayoutParams(0, WRAP, 1.6f));
+    LinearLayout colLeft = col();
+    colLeft.setGravity(Gravity.END);
+    colLeft.addView(tv("تاریخ تهیه: " + fa(today()), 11, TEXT, true));
+    metaRow.addView(colLeft, new LinearLayout.LayoutParams(0, WRAP, 1f));
+    b.addView(metaRow, mp(6));
+
+    // جدول مطابق عکس: ردیف | تاریخ | شرح | بدهکار | بستانکار | مانده | ن ش
+    LinearLayout hdr = row();
+    hdr.setBackground(rd(0xFF0E7C7B, 6));
+    hdr.setPadding(dp(4), dp(7), dp(4), dp(7));
+    hdr.addView(tv("ردیف", 9, 0xFFFFFFFF, true), wt(0.5f, 2, 0, 2, 0));
+    hdr.addView(tv("تاریخ", 9, 0xFFFFFFFF, true), wt(1.1f, 2, 0, 2, 0));
+    hdr.addView(tv("شرح", 9, 0xFFFFFFFF, true), wt(1.9f, 2, 0, 2, 0));
+    hdr.addView(tv("بدهکار", 9, 0xFFFFFFFF, true), wt(1.3f, 2, 0, 2, 0));
+    hdr.addView(tv("بستانکار", 9, 0xFFFFFFFF, true), wt(1.3f, 2, 0, 2, 0));
+    hdr.addView(tv("مانده", 9, 0xFFFFFFFF, true), wt(1.4f, 2, 0, 2, 0));
+    hdr.addView(tv("ن ش", 9, 0xFFFFFFFF, true), wt(0.5f, 2, 0, 2, 0));
+    b.addView(hdr, mp(8));
+
+    // سطر منقول از صفحه قبل (خلاصه)
+    double totalDebit = 0, totalCredit = 0;
+    ArrayList<String[]> led = ledgerRows(id);
+    int idx = 1;
+    for (String[] r : led) {
+        double deb = parseD(r[2]);
+        double cred = parseD(r[3]);
+        totalDebit += deb;
+        totalCredit += cred;
+        String nesh = r[4].contains("بد") ? "بد" : "بس";
+        LinearLayout rw = row();
+        rw.setPadding(dp(4), dp(6), dp(4), dp(6));
+        rw.setBackground(rd(idx % 2 == 0 ? 0xFFF0F9F9 : 0xFFFFFFFF, 2));
+        rw.addView(tv(fa(String.valueOf(idx)), 9, TEXT, false), wt(0.5f, 2, 0, 2, 0));
+        rw.addView(tv(fa(r[0]), 9, TEXT, false), wt(1.1f, 2, 0, 2, 0));
+        rw.addView(tv(r[1], 9, TEXT, false), wt(1.9f, 2, 0, 2, 0));
+        rw.addView(tv(deb > 0 ? money(deb) : "-", 9, TEXT, false), wt(1.3f, 2, 0, 2, 0));
+        rw.addView(tv(cred > 0 ? money(cred) : "-", 9, TEXT, false), wt(1.3f, 2, 0, 2, 0));
+        rw.addView(tv(r[4].replace(" بد","").replace(" بس",""), 9, TEXT, true), wt(1.4f, 2, 0, 2, 0));
+        rw.addView(tv(nesh, 9, TEXT, false), wt(0.5f, 2, 0, 2, 0));
+        b.addView(rw);
+        View line = new View(this);
+        line.setBackgroundColor(LINE);
+        b.addView(line, new LinearLayout.LayoutParams(MATCH, 1));
+        idx++;
+    }
+
+    // سطر جمع کل
+    LinearLayout sumRow = row();
+    sumRow.setBackground(rd(0xFFCCFBF1, 6));
+    sumRow.setPadding(dp(4), dp(7), dp(4), dp(7));
+    sumRow.addView(tv("جمع کل", 10, SAVE, true), wt(0.5f, 2, 0, 2, 0));
+    sumRow.addView(tv("-", 10, SAVE, true), wt(1.1f, 2, 0, 2, 0));
+    sumRow.addView(tv("-", 10, SAVE, true), wt(1.9f, 2, 0, 2, 0));
+    sumRow.addView(tv(money(totalDebit), 10, SAVE, true), wt(1.3f, 2, 0, 2, 0));
+    sumRow.addView(tv(money(totalCredit), 10, SAVE, true), wt(1.3f, 2, 0, 2, 0));
+    double finalBal = totalDebit - totalCredit;
+    sumRow.addView(tv(money(Math.abs(finalBal)), 10, SAVE, true), wt(1.4f, 2, 0, 2, 0));
+    sumRow.addView(tv(finalBal >= 0 ? "بد" : "بس", 10, SAVE, true), wt(0.5f, 2, 0, 2, 0));
+    b.addView(sumRow, mp(8));
+
+    double bal = balance(id);
+    b.addView(tv((bal >= 0 ? "مانده بدهکار: " : "مانده بستانکار: ") + money(Math.abs(bal)) + " ریال", 13, SAVE, true), mp(10));
+    b.addView(ctr(tv("نرم‌افزار حسابداری نورا | NORA ACCOUNTING", 10, 0xFF0E7C7B, true)), mp(10));
+
+    sheet("نمایش صورت‌حساب", b);
+}
+
+ArrayList<String[]> ledgerRows(String partyId) {
+    ArrayList<String[]> all = new ArrayList<String[]>();
+    for (String[] r : rows("SELECT type,num,date,total FROM inv WHERE party=?", partyId)) {
+        double t = parseD(r[3]);
+        double d = 0, c = 0;
+        if (r[0].equals("sale")) d = t;
+        else if (r[0].equals("purchase")) c = t;
+        else if (r[0].equals("sale_return")) c = t;
+        else if (r[0].equals("purchase_return")) d = t;
+        all.add(new String[]{r[2], typeName(r[0]) + " شماره " + fa(r[1]), String.valueOf(d), String.valueOf(c)});
+    }
+    for (String[] r : rows("SELECT type,date,amount FROM pay WHERE party=? AND status<>3", partyId)) {
+        double t = parseD(r[2]);
+        double d = r[0].equals("pay") ? t : 0;
+        double c = r[0].equals("receive") ? t : 0;
+        all.add(new String[]{r[1], r[0].equals("receive") ? "دریافت" : "پرداخت", String.valueOf(d), String.valueOf(c)});
+    }
+    for (String[] r : rows("SELECT date,descr,debit,credit FROM doc WHERE party=?", partyId)) {
+        all.add(new String[]{r[0], r[1], r[2], r[3]});
+    }
+    java.util.Collections.sort(all, new java.util.Comparator<String[]>() {
+        public int compare(String[] a, String[] b) { return dayNum(a[0]) - dayNum(b[0]); }
+    });
+    ArrayList<String[]> out = new ArrayList<String[]>();
+    double run = 0;
+    for (String[] r : all) {
+        double d = parseD(r[2]), c = parseD(r[3]);
+        run += d - c;
+        out.add(new String[]{r[0], r[1], d > 0 ? money(d) : "-", c > 0 ? money(c) : "-", money(run) + (run >= 0 ? " بد" : " بس")});
+    }
+    return out;
+}
+
+ArrayList<String> statementLines(String partyId) {
+    ArrayList<String> out = new ArrayList<String>();
+    String brand = pf.getString("company", "حسابداری نورا");
+    String partyName = rows("SELECT name FROM party WHERE id=?", partyId).get(0)[0];
+    ArrayList<String[]> pinfo = rows("SELECT phone,addr FROM party WHERE id=?", partyId);
+    String phone = pinfo.size() > 0 ? pinfo.get(0)[0] : "";
+    String addr = pinfo.size() > 0 ? pinfo.get(0)[1] : "";
+    out.add("============================== حساب معین ==============================");
+    out.add("*** " + brand + " ***");
+    out.add("تاریخ تهیه گزارش: " + today());
+    out.add("صورت‌حساب: " + partyName);
+    if (phone.length() > 0) out.add("تلفن: " + fa(phone));
+    if (addr.length() > 0) out.add("آدرس: " + addr);
+    out.add("----------------------------------------------------------------------------------------------------");
+    out.add("ردیف | تاریخ | شرح | بدهکار | بستانکار | مانده | ن ش");
+    out.add("----------------------------------------------------------------------------------------------------");
+    ArrayList<String[]> led = ledgerRows(partyId);
+    int idx = 1;
+    for (String[] r : led) {
+        String nesh = r[4].contains("بد") ? "بد" : "بس";
+        out.add(idx + " | " + fa(r[0]) + " | " + r[1] + " | " + r[2] + " | " + r[3] + " | " + r[4].replace(" بد","").replace(" بس","") + " | " + nesh);
+        idx++;
+    }
+    out.add("----------------------------------------------------------------------------------------------------");
+    double bal = balance(partyId);
+    out.add((bal >= 0 ? "مانده بدهکار: " : "مانده بستانکار: ") + money(Math.abs(bal)) + " ریال");
+    out.add("============================== پایان ==============================");
+    out.add("حسابداری نورا | NORA ACCOUNTING");
+    return out;
+}
+
+void printPdf(final String title, final ArrayList<String> lines) {
+    try {
+        android.print.PrintManager manager = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
+        if (manager == null) { toast("سرویس چاپ در دستگاه یافت نشد"); return; }
+        android.print.PrintDocumentAdapter adapter = new android.print.PrintDocumentAdapter() {
+            @Override public void onLayout(android.print.PrintAttributes o, android.print.PrintAttributes n, android.os.CancellationSignal c, LayoutResultCallback cb, Bundle e) {
+                cb.onLayoutFinished(new android.print.PrintDocumentInfo.Builder("NORA_Print.pdf").setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), true);
+            }
+            @Override public void onWrite(android.print.PageRange[] p, android.os.ParcelFileDescriptor dest, android.os.CancellationSignal c, WriteResultCallback cb) {
+                try {
+                    FileOutputStream out = new FileOutputStream(dest.getFileDescriptor());
+                    createPdf(title, lines, out);
+                    out.close();
+                    cb.onWriteFinished(new android.print.PageRange[]{android.print.PageRange.ALL_PAGES});
+                } catch (Exception e) { cb.onWriteFailed("خطا در تولید فایل چاپی"); }
+            }
+        };
+        manager.print(title, adapter, new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+    } catch (Exception e) { toast("امکان اجرای چاپ وجود ندارد"); }
+}
+
+void createPdf(String title, ArrayList<String> lines, java.io.OutputStream output) throws Exception {
+    android.graphics.pdf.PdfDocument document = new android.graphics.pdf.PdfDocument();
+    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    paint.setColor(Color.BLACK); paint.setTextSize(10); paint.setTextAlign(Paint.Align.RIGHT);
+    Paint boldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    boldPaint.setColor(Color.BLACK); boldPaint.setTextSize(12);
+    boldPaint.setTypeface(Typeface.DEFAULT_BOLD); boldPaint.setTextAlign(Paint.Align.RIGHT);
+    Paint linePaint = new Paint();
+    linePaint.setColor(Color.LTGRAY); linePaint.setStrokeWidth(1);
+    Paint footer = new Paint(Paint.ANTI_ALIAS_FLAG);
+    footer.setColor(Color.GRAY); footer.setTextSize(9); footer.setTextAlign(Paint.Align.CENTER);
+    int pageNum = 1;
+    android.graphics.pdf.PdfDocument.PageInfo info = new android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNum).create();
+    android.graphics.pdf.PdfDocument.Page page = document.startPage(info);
+    Canvas canvas = page.getCanvas();
+    canvas.drawColor(Color.WHITE);
+    canvas.drawText(title, 550, 46, boldPaint);
+    canvas.drawLine(40, 64, 550, 64, linePaint);
+    int y = 90;
+    for (String line : lines) {
+        if (y > 800) {
+            canvas.save(); canvas.rotate(-90, 20, 420);
+            canvas.drawText("NORA ACCOUNTING", 20, 420, footer); canvas.restore();
+            canvas.drawText("صفحه " + pageNum, 297, 825, footer);
+            document.finishPage(page);
+            pageNum++;
+            info = new android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNum).create();
+            page = document.startPage(info);
+            canvas = page.getCanvas();
+            canvas.drawColor(Color.WHITE);
+            canvas.drawText(title, 550, 46, boldPaint);
+            canvas.drawLine(40, 64, 550, 64, linePaint);
+            y = 90;
+        }
+        if (line == null) line = "";
+        boolean bold = line.contains("***") || line.contains("===") || line.contains("جمع کل")
+                || line.contains("مانده") || line.contains("صورت‌حساب") || line.contains("فاکتور");
+        if (line.length() > 92) {
+            String p1 = line.substring(0, 92), p2 = line.substring(92);
+            canvas.drawText(p1, 550, y, bold ? boldPaint : paint); y += 14;
+            canvas.drawText(p2, 550, y, bold ? boldPaint : paint);
+        } else {
+            canvas.drawText(line, 550, y, bold ? boldPaint : paint);
+        }
+        y += 14;
+    }
+    canvas.save(); canvas.rotate(-90, 20, 420);
+    canvas.drawText("NORA ACCOUNTING", 20, 420, footer); canvas.restore();
+    canvas.drawText("صفحه " + pageNum, 297, 825, footer);
+    document.finishPage(page);
+    document.writeTo(output);
+    document.close();
+}    View settingsRow(String title, String sub, String iconName, int color, final Runnable r) {
+        LinearLayout row = row();
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(rd(CARD_BG, 16, LINE));
+        row.setElevation(dp(1));
+        row.addView(iconBox(iconName, color, 44, 24, 22));
+        LinearLayout texts = col();
+        texts.setPadding(dp(10), 0, 0, 0);
+        texts.addView(tv(title, 14, TEXT, true));
+        if (sub != null && sub.length() > 0) texts.addView(tv(sub, 11, MUTED, false), mp(2));
+        row.addView(texts, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        row.addView(tv("‹", 22, MUTED, true));
+        click(row, new Runnable() { public void run() { r.run(); } });
+        return row;
+    }
+
+    void settings() {
+        LinearLayout b = begin("تنظیمات", true);
+        LinearLayout profile = col();
+        profile.setGravity(Gravity.CENTER);
+        profile.setPadding(0, dp(10), 0, dp(6));
+        FrameLayout logoWrap = new FrameLayout(this);
+        GradientDrawable lg = new GradientDrawable();
+        lg.setShape(GradientDrawable.OVAL);
+        lg.setColor(lighten(TEAL, 0.8f));
+        logoWrap.setBackground(lg);
+        String logoPath = pf.getString("logo_path", "");
+        if (logoPath.length() > 0 && new File(logoPath).exists()) {
+            ImageView iv = new ImageView(this);
+            iv.setImageURI(Uri.fromFile(new File(logoPath)));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(76), dp(76));
+            lp.gravity = Gravity.CENTER;
+            logoWrap.addView(iv, lp);
+        } else {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(42), dp(42));
+            lp.gravity = Gravity.CENTER;
+            logoWrap.addView(new IconView(this, "users", TEAL), lp);
+        }
+        profile.addView(logoWrap, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        final String compName = pf.getString("company", "");
+        profile.addView(ctr(tv(compName.length() > 0 ? compName : "حسابداری نورا", 18, TEXT, true)), mp(8));
+        profile.addView(ctr(tv(compName.length() > 0 ? "مدیریت سیستم" : "مدیر سیستم", 12, MUTED, false)), mp(2));
+        LinearLayout.LayoutParams profLp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        profLp.setMargins(dp(12), dp(8), dp(12), dp(8));
+        b.addView(profile, profLp);
+
+        TextView changeLogoBtn = ctr(tv("تغییر لوگوی مجموعه", 12, BLUE, true));
+        click(changeLogoBtn, new Runnable() { public void run() { openLogoPicker(); } });
+        b.addView(changeLogoBtn, mp(4));
+
+        b.addView(sectionTitle("تنظیمات"));
+        b.addView(settingsRow("حساب بانکی", "اطلاعات بانکی و صندوق", "bank", GREEN, new Runnable() { public void run() { show("bank"); } }), mp(8));
+        b.addView(settingsRow("امنیت و حریم خصوصی", "رمز عبور و قفل خودکار (اثر انگشت فعال است)", "lock", BLUE, new Runnable() { public void run() { showSecuritySheet(); } }), mp(8));
+        b.addView(settingsRow("نمایش", "تغییر تم و حالت شب و روز", "sun", TEAL, new Runnable() { public void run() { show("themes"); } }), mp(8));
+        b.addView(settingsRow("نمایش فاکتور", "رنگ فاکتور و صورت‌حساب", "doc", BLUE, new Runnable() { public void run() { invThemeSheet(); } }), mp(8));
+        b.addView(settingsRow("استعلام چک", "سرویس استعلام و کلید API", "search", NAVY2, new Runnable() { public void run() { showInquirySettings(); } }), mp(8));
+        b.addView(settingsRow("اعلان‌ها", "مدیریت لیست اعلان‌ها", "bell", 0xFFF59E0B, new Runnable() { public void run() { show("reminders"); } }), mp(8));
+        b.addView(sectionTitle("عمومی"));
+        b.addView(settingsRow("اطلاعات کسب‌وکار", "نام برند، صندوق و شماره فاکتور", "doc", BLUE, new Runnable() { public void run() { showBusinessSettings(); } }), mp(8));
+        b.addView(settingsRow("پشتیبان‌گیری / بازیابی", "بکاپ گرفتن یا بازگردانی", "folder", NAVY2, new Runnable() { public void run() { manualBackupSheet(); } }), mp(8));
+        b.addView(settingsRow("بازنشانی", "پاک کردن کامل اطلاعات", "folder", RED, new Runnable() {
+            public void run() {
+                confirm("تمام اطلاعات، رمز عبور و تنظیمات پاک شود و برنامه از اول شروع شود؟", new Runnable() { public void run() { resetAll(); } });
+            }
+        }), mp(8));
+        b.addView(settingsRow("درباره ما", "سازنده و اطلاعات تماس", "gear", MUTED, new Runnable() { public void run() { showAbout(); } }), mp(8));
+        TextView ver = ctr(tv("نسخه ۱.۰.۱", 11, MUTED, false));
+        ver.setPadding(0, dp(20), 0, dp(10));
+        b.addView(ver);
+        end();
+    }
+
+    void showBusinessSettings() {
+        LinearLayout b = col();
+        final EditText company = field("نام مجموعه / برند", false, pf.getString("company", ""));
+        final EditText cash = field("موجودی اولیه صندوق (ریال)", true, pf.getString("cash0", "0"));
+        final EditText start = field("شماره شروع فاکتور", true, pf.getString("start", "1"));
+        start.setTag("ignore_grouping");
+        b.addView(labeled("نام مجموعه (در پرینت و بالای صفحه)", company), mp(8));
+        b.addView(labeled("موجودی اولیه صندوق", cash), mp(8));
+        b.addView(labeled("شماره شروع فاکتور", start), mp(8));
+        b.addView(rowWithLogoUpload(), mp(10));
+        final Dialog d = sheet("اطلاعات کسب‌وکار", b);
+        b.addView(btn("ذخیره تنظیمات", SAVE, new Runnable() {
+            public void run() {
+                pf.edit()
+                        .putString("company", val(company))
+                        .putString("cash0", String.valueOf(parseD(val(cash))))
